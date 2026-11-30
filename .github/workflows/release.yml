@@ -1,9 +1,9 @@
 name: Build and Release APK
 
-# Manual only — no release on normal main pushes.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags:
       - 'v*'
 
@@ -38,36 +38,30 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
-      - name: Resolve release tag
-        id: tag
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          else
-            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.tag.outputs.name }}
-          name: Azure AI Keyboard ${{ steps.tag.outputs.name }}
+          tag_name: v1.1.0
+          name: Azure AI Keyboard v1.1.0
           generate_release_notes: false
           body: |
+            ## What's new in v1.1.0
+            - Fixed crash when saving Azure keys on some phones
+            - Added **Test Azure config** button in Settings
+            - Auto-normalizes endpoint URLs (strips `/openai/v1`)
+
             ## Install on your phone
+            1. Uninstall the old Azure AI Keyboard app (recommended)
+            2. Download **`app-debug.apk`** below
+            3. Allow install from this browser/source
+            4. Install and open the app
+            5. Enable the keyboard in system settings
+            6. Enter Azure OpenAI + Speech keys
+            7. Tap **Test Azure config** before using AI features
 
-            1. Download **`app-debug.apk`** below
-            2. On Android: allow install from this browser/source
-            3. Open the APK and install
-            4. Open **Azure AI Keyboard** → enable the keyboard in system settings
-            5. Add your Azure OpenAI + Azure Speech keys in Settings
-            6. Tap **Test Azure config** to verify keys before using the keyboard
-
-            ### Features
-            - English QWERTY keyboard
-            - Fix grammar / Form sentence (Azure OpenAI)
-            - Tamil voice → English (Azure Speech + OpenAI)
-            - In-app Azure config test
+            ### Endpoint tip
+            Use: `https://YOUR-RESOURCE.openai.azure.com`
+            (not `.../openai/v1`)
           files: app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
         env:
