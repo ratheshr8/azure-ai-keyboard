@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="key_height">48dp</dimen>
+    <dimen name="key_margin">3dp</dimen>
+    <dimen name="key_radius">8dp</dimen>
+    <dimen name="keyboard_padding">6dp</dimen>
+    <dimen name="ai_bar_height">40dp</dimen>
+</resources>

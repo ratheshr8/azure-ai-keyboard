@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Azure AI Keyboard</string>
+    <string name="ime_name">Azure AI Keyboard</string>
+    <string name="subtype_english">English</string>
+    <string name="settings_title">Azure AI Settings</string>
+
+    <string name="setup_title">Azure AI Keyboard</string>
+    <string name="setup_subtitle">English typing with Tamil voice translation, grammar fix, and sentence formation powered by Azure.</string>
+    <string name="setup_step1_title">1. Enable the keyboard</string>
+    <string name="setup_step1_body">Open system keyboard settings and turn on Azure AI Keyboard.</string>
+    <string name="setup_step2_title">2. Select it as input</string>
+    <string name="setup_step2_body">In any text field, switch to Azure AI Keyboard from the input method picker.</string>
+    <string name="setup_step3_title">3. Add your Azure keys</string>
+    <string name="setup_step3_body">Enter Azure OpenAI and Azure Speech credentials so AI actions work.</string>
+    <string name="btn_enable_keyboard">Enable keyboard</string>
+    <string name="btn_open_settings">Azure settings</string>
+    <string name="btn_choose_keyboard">Choose input method</string>
+
+    <string name="action_fix_grammar">Fix grammar</string>
+    <string name="action_form_sentence">Form sentence</string>
+    <string name="action_voice">Tamil → EN</string>
+    <string name="action_settings">Settings</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_listening">Listening (Tamil)…</string>
+    <string name="status_transcribing">Transcribing…</string>
+    <string name="status_translating">Translating…</string>
+    <string name="status_working">Working…</string>
+    <string name="status_done">Done</string>
+    <string name="error_no_text">Nothing to fix — type or select text first</string>
+    <string name="error_missing_openai">Add Azure OpenAI settings first</string>
+    <string name="error_missing_speech">Add Azure Speech settings first</string>
+    <string name="error_mic_permission">Microphone permission required</string>
+    <string name="error_network">Network error — try again</string>
+    <string name="error_speech_failed">Could not recognize Tamil speech</string>
+    <string name="error_openai_failed">Azure OpenAI request failed</string>
+    <string name="error_empty_speech">No speech detected</string>
+
+    <string name="settings_openai_section">Azure OpenAI</string>
+    <string name="settings_speech_section">Azure Speech</string>
+    <string name="hint_endpoint">Endpoint (https://….openai.azure.com/)</string>
+    <string name="hint_api_key">API key</string>
+    <string name="hint_deployment">Deployment name</string>
+    <string name="hint_api_version">API version</string>
+    <string name="hint_speech_region">Region (e.g. eastus)</string>
+    <string name="hint_speech_key">Speech subscription key</string>
+    <string name="btn_save">Save</string>
+    <string name="settings_saved">Settings saved</string>
+    <string name="settings_security_note">Keys stay on this device in encrypted storage. Do not share your APK if keys are saved.</string>
+
+    <string name="key_shift">⇧</string>
+    <string name="key_delete">⌫</string>
+    <string name="key_symbols">123</string>
+    <string name="key_abc">ABC</string>
+    <string name="key_space">space</string>
+    <string name="key_enter">↵</string>
+    <string name="key_mic">🎤</string>
+</resources>
