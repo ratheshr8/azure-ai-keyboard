@@ -1,0 +1,76 @@
+package com.azureaikeyboard.azure
+
+import com.azureaikeyboard.data.AzureSpeechConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class AzureSpeechClient(
+    private val httpClient: OkHttpClient = defaultClient()
+) {
+
+    /**
+     * Recognizes Tamil speech from a 16-bit mono PCM WAV byte array.
+     */
+    suspend fun recognizeTamil(
+        config: AzureSpeechConfig,
+        wavBytes: ByteArray
+    ): String = withContext(Dispatchers.IO) {
+        require(config.isConfigured) { "Azure Speech is not configured" }
+        require(wavBytes.isNotEmpty()) { "Audio is empty" }
+
+        val url =
+            "https://${config.region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1" +
+                "?language=ta-IN&format=simple"
+
+        val request = Request.Builder()
+            .url(url)
+            .addHeader("Ocp-Apim-Subscription-Key", config.subscriptionKey)
+            .addHeader("Accept", "application/json")
+            .addHeader(
+                "Content-Type",
+                "audio/wav; codecs=audio/pcm; samplerate=16000"
+            )
+            .post(wavBytes.toRequestBody(WAV_MEDIA))
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            val responseBody = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw AzureApiException(
+                    "Speech HTTP ${response.code}: ${responseBody.take(240)}"
+                )
+            }
+            parseRecognition(responseBody)
+        }
+    }
+
+    private fun parseRecognition(responseBody: String): String {
+        val json = JSONObject(responseBody)
+        val status = json.optString("RecognitionStatus")
+        if (status != "Success") {
+            throw AzureApiException("Speech recognition status: $status")
+        }
+        val displayText = json.optString("DisplayText").trim()
+        if (displayText.isBlank()) {
+            throw AzureApiException("No speech detected")
+        }
+        return displayText
+    }
+
+    companion object {
+        private val WAV_MEDIA = "audio/wav; codecs=audio/pcm; samplerate=16000".toMediaType()
+
+        private fun defaultClient(): OkHttpClient =
+            OkHttpClient.Builder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
+                .build()
+    }
+}
