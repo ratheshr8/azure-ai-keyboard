@@ -25,9 +25,11 @@
 
         <activity
             android:name=".ui.SettingsActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/settings_title"
-            android:parentActivityName=".ui.SetupActivity" />
+            android:launchMode="singleTop"
+            android:parentActivityName=".ui.SetupActivity"
+            android:theme="@style/Theme.AzureAiKeyboard" />
 
         <service
             android:name=".ime.AiKeyboardService"
