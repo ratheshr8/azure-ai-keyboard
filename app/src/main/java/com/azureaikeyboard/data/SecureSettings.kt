@@ -2,9 +2,6 @@ package com.azureaikeyboard.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 
 data class AzureOpenAiConfig(
     val endpoint: String,
@@ -24,10 +21,14 @@ data class AzureSpeechConfig(
         get() = region.isNotBlank() && subscriptionKey.isNotBlank()
 }
 
+/**
+ * Local settings store. Uses plain SharedPreferences to avoid Keystore /
+ * EncryptedSharedPreferences crashes seen on some devices when opening Settings.
+ */
 class SecureSettings(context: Context) {
 
-    private val appContext = context.applicationContext
-    private val prefs: SharedPreferences = openPrefs(appContext)
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun getOpenAiConfig(): AzureOpenAiConfig = AzureOpenAiConfig(
         endpoint = normalizeEndpoint(prefs.getString(KEY_ENDPOINT, "").orEmpty()),
@@ -61,9 +62,7 @@ class SecureSettings(context: Context) {
     }
 
     companion object {
-        private const val TAG = "SecureSettings"
-        private const val PREFS_NAME = "azure_ai_keyboard_secure"
-        private const val FALLBACK_PREFS_NAME = "azure_ai_keyboard_prefs"
+        private const val PREFS_NAME = "azure_ai_keyboard_prefs"
         private const val KEY_ENDPOINT = "openai_endpoint"
         private const val KEY_API_KEY = "openai_api_key"
         private const val KEY_DEPLOYMENT = "openai_deployment"
@@ -77,7 +76,6 @@ class SecureSettings(context: Context) {
             while (endpoint.endsWith('/')) {
                 endpoint = endpoint.dropLast(1)
             }
-            // Users often paste Foundry/OpenAI URLs that include path suffixes.
             val suffixes = listOf("/openai/v1", "/openai")
             for (suffix in suffixes) {
                 if (endpoint.endsWith(suffix, ignoreCase = true)) {
@@ -88,43 +86,6 @@ class SecureSettings(context: Context) {
                 }
             }
             return endpoint
-        }
-
-        private fun openPrefs(context: Context): SharedPreferences {
-            // EncryptedSharedPreferences can crash on some devices (Keystore / corrupt prefs).
-            // Fall back to normal prefs so Settings never takes down the app.
-            return try {
-                createEncryptedPrefs(context)
-            } catch (first: Throwable) {
-                Log.w(TAG, "Encrypted prefs failed; clearing and retrying", first)
-                runCatching { clearEncryptedPrefsFiles(context) }
-                try {
-                    createEncryptedPrefs(context)
-                } catch (second: Throwable) {
-                    Log.e(TAG, "Encrypted prefs unavailable; using fallback storage", second)
-                    context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
-                }
-            }
-        }
-
-        private fun createEncryptedPrefs(context: Context): SharedPreferences {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            return EncryptedSharedPreferences.create(
-                context,
-                PREFS_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        }
-
-        private fun clearEncryptedPrefsFiles(context: Context) {
-            // Delete corrupted encrypted prefs so recreate can succeed.
-            context.deleteSharedPreferences(PREFS_NAME)
-            val prefsDir = context.filesDir?.parentFile?.resolve("shared_prefs")
-            prefsDir?.resolve("$PREFS_NAME.xml")?.delete()
         }
     }
 }

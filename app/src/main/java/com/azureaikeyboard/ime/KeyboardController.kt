@@ -47,10 +47,15 @@ class KeyboardController(
         binding.btnFormSentence.setOnClickListener { if (!callbacks.isBusy()) callbacks.onFormSentence() }
         binding.btnVoice.setOnClickListener { callbacks.onVoiceToggle() }
         binding.btnSettings.setOnClickListener {
-            val intent = Intent(context, SettingsActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val appContext = context.applicationContext
+            val intent = Intent(appContext, SettingsActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                )
             }
-            context.startActivity(intent)
+            appContext.startActivity(intent)
         }
         renderKeys()
         setStatus(context.getString(R.string.status_ready), isError = false)

@@ -29,18 +29,23 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivitySettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
         try {
+            binding = ActivitySettingsBinding.inflate(layoutInflater)
+            setContentView(binding.root)
             secureSettings = SecureSettings(this)
+            bindUi()
         } catch (t: Throwable) {
-            Toast.makeText(this, "Could not open settings storage: ${t.message}", Toast.LENGTH_LONG)
-                .show()
-            finish()
-            return
+            Toast.makeText(
+                applicationContext,
+                "Settings error: ${t.javaClass.simpleName}: ${t.message}",
+                Toast.LENGTH_LONG
+            ).show()
+            // Do not finish immediately without message — keep process alive for toast.
+            window.decorView.postDelayed({ finish() }, 2500L)
         }
+    }
 
+    private fun bindUi() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
