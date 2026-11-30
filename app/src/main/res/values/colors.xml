@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#0F172A</color>
+    <color name="ink_muted">#475569</color>
+    <color name="paper">#F8FAFC</color>
+    <color name="paper_elevated">#FFFFFF</color>
+    <color name="accent">#0F766E</color>
+    <color name="accent_soft">#CCFBF1</color>
+    <color name="accent_pressed">#0D9488</color>
+    <color name="key_bg">#FFFFFF</color>
+    <color name="key_bg_special">#E2E8F0</color>
+    <color name="key_text">#0F172A</color>
+    <color name="keyboard_bg">#E8EEF4</color>
+    <color name="status_error">#B91C1C</color>
+    <color name="status_ok">#0F766E</color>
+    <color name="divider">#CBD5E1</color>
+</resources>
