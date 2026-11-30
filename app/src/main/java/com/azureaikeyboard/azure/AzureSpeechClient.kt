@@ -15,6 +15,29 @@ class AzureSpeechClient(
 ) {
 
     /**
+     * Validates Speech key + region by requesting an auth token (no microphone needed).
+     */
+    suspend fun testConnection(config: AzureSpeechConfig): Unit = withContext(Dispatchers.IO) {
+        require(config.isConfigured) { "Azure Speech is not configured" }
+
+        val url = "https://${config.region}.api.cognitive.microsoft.com/sts/v1.0/issueToken"
+        val request = Request.Builder()
+            .url(url)
+            .addHeader("Ocp-Apim-Subscription-Key", config.subscriptionKey)
+            .post(ByteArray(0).toRequestBody(null))
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful || body.isBlank()) {
+                throw AzureApiException(
+                    "Speech HTTP ${response.code}: ${body.take(240).ifBlank { "invalid key or region" }}"
+                )
+            }
+        }
+    }
+
+    /**
      * Recognizes Tamil speech from a 16-bit mono PCM WAV byte array.
      */
     suspend fun recognizeTamil(

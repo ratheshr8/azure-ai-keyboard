@@ -1,9 +1,11 @@
 name: Build and Release APK
 
+# Manual only — no release on normal main pushes.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
@@ -36,11 +38,20 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: Azure AI Keyboard v1.0.0
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: Azure AI Keyboard ${{ steps.tag.outputs.name }}
           generate_release_notes: false
           body: |
             ## Install on your phone
@@ -50,11 +61,13 @@ jobs:
             3. Open the APK and install
             4. Open **Azure AI Keyboard** → enable the keyboard in system settings
             5. Add your Azure OpenAI + Azure Speech keys in Settings
+            6. Tap **Test Azure config** to verify keys before using the keyboard
 
             ### Features
             - English QWERTY keyboard
             - Fix grammar / Form sentence (Azure OpenAI)
             - Tamil voice → English (Azure Speech + OpenAI)
+            - In-app Azure config test
           files: app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
         env:

@@ -39,6 +39,15 @@ class AzureOpenAiClient(
         )
     }
 
+    /** Lightweight connectivity check used by Settings. */
+    suspend fun testConnection(config: AzureOpenAiConfig): String {
+        return chat(
+            config = config,
+            system = "Reply with exactly: OK",
+            user = "ping"
+        )
+    }
+
     private suspend fun chat(
         config: AzureOpenAiConfig,
         system: String,
