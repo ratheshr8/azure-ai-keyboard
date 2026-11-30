@@ -45,8 +45,15 @@
     <string name="hint_speech_region">Region (e.g. eastus)</string>
     <string name="hint_speech_key">Speech subscription key</string>
     <string name="btn_save">Save</string>
+    <string name="btn_test_azure">Test Azure config</string>
     <string name="settings_saved">Settings saved</string>
     <string name="settings_security_note">Keys stay on this device in encrypted storage. Do not share your APK if keys are saved.</string>
+    <string name="test_running">Testing Azure OpenAI and Speech…</string>
+    <string name="test_openai_ok">OpenAI: OK</string>
+    <string name="test_speech_ok">Speech: OK</string>
+    <string name="test_all_ok">Both Azure OpenAI and Speech are working.</string>
+    <string name="test_openai_missing">OpenAI: fill endpoint, API key, and deployment first</string>
+    <string name="test_speech_missing">Speech: fill region and subscription key first</string>
 
     <string name="key_shift">⇧</string>
     <string name="key_delete">⌫</string>

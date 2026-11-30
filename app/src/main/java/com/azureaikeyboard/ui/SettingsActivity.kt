@@ -1,20 +1,31 @@
 package com.azureaikeyboard.ui
 
 import android.os.Bundle
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import com.azureaikeyboard.R
+import com.azureaikeyboard.azure.AzureApiException
+import com.azureaikeyboard.azure.AzureOpenAiClient
+import com.azureaikeyboard.azure.AzureSpeechClient
 import com.azureaikeyboard.data.AzureOpenAiConfig
 import com.azureaikeyboard.data.AzureSpeechConfig
 import com.azureaikeyboard.data.SecureSettings
 import com.azureaikeyboard.databinding.ActivitySettingsBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var secureSettings: SecureSettings
+    private val openAiClient = AzureOpenAiClient()
+    private val speechClient = AzureSpeechClient()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,24 +50,104 @@ class SettingsActivity : AppCompatActivity() {
         binding.inputSpeechRegion.setText(speech.region)
         binding.inputSpeechKey.setText(speech.subscriptionKey)
 
-        binding.btnSave.setOnClickListener { save() }
+        binding.btnTest.setOnClickListener { testAzureConfig() }
+        binding.btnSave.setOnClickListener { save(finishAfter = true) }
     }
 
-    private fun save() {
-        val openAi = AzureOpenAiConfig(
-            endpoint = binding.inputEndpoint.text?.toString().orEmpty(),
-            apiKey = binding.inputApiKey.text?.toString().orEmpty(),
-            deployment = binding.inputDeployment.text?.toString().orEmpty(),
-            apiVersion = binding.inputApiVersion.text?.toString()
-                .orEmpty()
-                .ifBlank { SecureSettings.DEFAULT_API_VERSION }
-        )
-        val speech = AzureSpeechConfig(
-            region = binding.inputSpeechRegion.text?.toString().orEmpty(),
-            subscriptionKey = binding.inputSpeechKey.text?.toString().orEmpty()
-        )
-        secureSettings.save(openAi, speech)
+    private fun currentOpenAiConfig(): AzureOpenAiConfig = AzureOpenAiConfig(
+        endpoint = binding.inputEndpoint.text?.toString().orEmpty().trim().trimEnd('/'),
+        apiKey = binding.inputApiKey.text?.toString().orEmpty().trim(),
+        deployment = binding.inputDeployment.text?.toString().orEmpty().trim(),
+        apiVersion = binding.inputApiVersion.text?.toString()
+            .orEmpty()
+            .trim()
+            .ifBlank { SecureSettings.DEFAULT_API_VERSION }
+    )
+
+    private fun currentSpeechConfig(): AzureSpeechConfig = AzureSpeechConfig(
+        region = binding.inputSpeechRegion.text?.toString().orEmpty().trim(),
+        subscriptionKey = binding.inputSpeechKey.text?.toString().orEmpty().trim()
+    )
+
+    private fun save(finishAfter: Boolean) {
+        secureSettings.save(currentOpenAiConfig(), currentSpeechConfig())
         Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
-        finish()
+        if (finishAfter) finish()
+    }
+
+    private fun testAzureConfig() {
+        val openAi = currentOpenAiConfig()
+        val speech = currentSpeechConfig()
+
+        val lines = mutableListOf<String>()
+        if (!openAi.isConfigured) {
+            lines += getString(R.string.test_openai_missing)
+        }
+        if (!speech.isConfigured) {
+            lines += getString(R.string.test_speech_missing)
+        }
+        if (lines.isNotEmpty()) {
+            showTestResult(lines.joinToString("\n"), isError = true)
+            return
+        }
+
+        binding.btnTest.isEnabled = false
+        binding.btnSave.isEnabled = false
+        binding.testProgress.visibility = View.VISIBLE
+        showTestResult(getString(R.string.test_running), isError = false)
+
+        lifecycleScope.launch {
+            val results = mutableListOf<String>()
+            var anyError = false
+
+            try {
+                withContext(Dispatchers.IO) {
+                    openAiClient.testConnection(openAi)
+                }
+                results += getString(R.string.test_openai_ok)
+            } catch (e: Exception) {
+                anyError = true
+                results += "OpenAI: ${friendlyError(e)}"
+            }
+
+            try {
+                withContext(Dispatchers.IO) {
+                    speechClient.testConnection(speech)
+                }
+                results += getString(R.string.test_speech_ok)
+            } catch (e: Exception) {
+                anyError = true
+                results += "Speech: ${friendlyError(e)}"
+            }
+
+            if (!anyError) {
+                results += getString(R.string.test_all_ok)
+                // Persist working values so keyboard can use them immediately.
+                secureSettings.save(openAi, speech)
+            }
+
+            showTestResult(results.joinToString("\n"), isError = anyError)
+            binding.testProgress.visibility = View.GONE
+            binding.btnTest.isEnabled = true
+            binding.btnSave.isEnabled = true
+        }
+    }
+
+    private fun friendlyError(error: Exception): String {
+        val message = when (error) {
+            is AzureApiException -> error.message
+            else -> error.message
+        }.orEmpty()
+        return message.ifBlank { getString(R.string.error_network) }.take(180)
+    }
+
+    private fun showTestResult(message: String, isError: Boolean) {
+        binding.testResult.text = message
+        binding.testResult.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (isError) R.color.status_error else R.color.status_ok
+            )
+        )
     }
 }
