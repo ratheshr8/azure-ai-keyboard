@@ -1,2 +1,65 @@
-# azure-ai-keyboard
-English Android keyboard with Azure OpenAI grammar tools and Tamil voice to English
+# Azure AI Keyboard
+
+English Android keyboard with Azure-powered **grammar correction**, **sentence formation**, and **Tamil voice → English** translation.
+
+## Features
+
+- Native system keyboard (IME) with English QWERTY + symbols
+- **Fix grammar** — corrects selected text (or the whole field)
+- **Form sentence** — turns rough notes into one clear English sentence
+- **Tamil → EN** — tap to start listening, tap again to stop; Azure Speech recognizes Tamil (`ta-IN`), Azure OpenAI translates to English and inserts it at the cursor
+- Azure credentials stored on-device with `EncryptedSharedPreferences`
+
+## Requirements
+
+- Android 8.0+ (API 26)
+- Android Studio Ladybug / Koala or newer (AGP 8.7)
+- Azure resources:
+  - **Azure OpenAI** — chat deployment (e.g. `gpt-4o-mini`)
+  - **Azure Speech** — Speech service key + region with Tamil (`ta-IN`) recognition
+
+## Setup on your phone
+
+1. Open the project in Android Studio and run **app** on a device or emulator.
+2. Launch **Azure AI Keyboard** and allow microphone access.
+3. Tap **Enable keyboard** → turn on **Azure AI Keyboard** in system settings.
+4. Tap **Choose input method** and select **Azure AI Keyboard**.
+5. Tap **Azure settings** and enter:
+
+| Field | Example |
+| --- | --- |
+| Endpoint | `https://YOUR_RESOURCE.openai.azure.com` |
+| API key | your Azure OpenAI key |
+| Deployment name | `gpt-4o-mini` |
+| API version | `2024-08-01-preview` (default) |
+| Speech region | `eastus` |
+| Speech key | your Azure Speech subscription key |
+
+6. Open any text field, switch to this keyboard, and use the AI bar above the keys.
+
+### Voice tip
+
+Tap **Tamil → EN** once to start listening, speak Tamil, then tap again to stop and insert the English translation (recording also auto-stops after 15 seconds).
+
+## Build from CLI
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+Install the debug APK from `app/build/outputs/apk/debug/`.
+
+## Security note
+
+API keys live only on the device. That is fine for personal use. Do not publish an APK that already contains your keys. For a shared or Play Store build, put Azure calls behind your own backend.
+
+## Project layout
+
+```
+app/src/main/java/com/azureaikeyboard/
+  ime/       # InputMethodService + QWERTY UI
+  azure/     # OpenAI + Speech REST clients
+  voice/     # WAV microphone capture
+  data/      # Encrypted settings
+  ui/        # Setup + Settings screens
+```
