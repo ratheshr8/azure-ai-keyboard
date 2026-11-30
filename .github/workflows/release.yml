@@ -1,9 +1,9 @@
 name: Build and Release APK
 
+# Manual / tag only — normal main pushes do not publish a release.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
     tags:
       - 'v*'
 
@@ -38,18 +38,22 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.1
-          name: Azure AI Keyboard v1.1.1
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: Azure AI Keyboard ${{ steps.tag.outputs.name }}
           generate_release_notes: false
           body: |
-            ## What's new in v1.1.1
-            - Fixed Settings closing/crashing when opening Azure Settings
-            - Removed encrypted prefs (Keystore crashes on some phones)
-            - Safer Settings launch from the keyboard
-
             ## Install
             1. Uninstall the old Azure AI Keyboard app
             2. Download **`app-debug.apk`** below and install
