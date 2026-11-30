@@ -38,7 +38,12 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
 
     override fun onCreate() {
         super.onCreate()
-        settings = SecureSettings(this)
+        settings = try {
+            SecureSettings(this)
+        } catch (_: Throwable) {
+            // Last-resort: create again; SecureSettings already falls back internally.
+            SecureSettings(applicationContext)
+        }
         openAiClient = AzureOpenAiClient()
         speechClient = AzureSpeechClient()
     }

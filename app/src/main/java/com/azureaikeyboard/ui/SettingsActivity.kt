@@ -32,7 +32,14 @@ class SettingsActivity : AppCompatActivity() {
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        secureSettings = SecureSettings(this)
+        try {
+            secureSettings = SecureSettings(this)
+        } catch (t: Throwable) {
+            Toast.makeText(this, "Could not open settings storage: ${t.message}", Toast.LENGTH_LONG)
+                .show()
+            finish()
+            return
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -55,7 +62,9 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun currentOpenAiConfig(): AzureOpenAiConfig = AzureOpenAiConfig(
-        endpoint = binding.inputEndpoint.text?.toString().orEmpty().trim().trimEnd('/'),
+        endpoint = SecureSettings.normalizeEndpoint(
+            binding.inputEndpoint.text?.toString().orEmpty()
+        ),
         apiKey = binding.inputApiKey.text?.toString().orEmpty().trim(),
         deployment = binding.inputDeployment.text?.toString().orEmpty().trim(),
         apiVersion = binding.inputApiVersion.text?.toString()
@@ -70,9 +79,14 @@ class SettingsActivity : AppCompatActivity() {
     )
 
     private fun save(finishAfter: Boolean) {
-        secureSettings.save(currentOpenAiConfig(), currentSpeechConfig())
-        Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
-        if (finishAfter) finish()
+        try {
+            secureSettings.save(currentOpenAiConfig(), currentSpeechConfig())
+            Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
+            if (finishAfter) finish()
+        } catch (t: Throwable) {
+            showTestResult("Save failed: ${t.message ?: "unknown error"}", isError = true)
+            Toast.makeText(this, "Save failed: ${t.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun testAzureConfig() {
@@ -122,8 +136,12 @@ class SettingsActivity : AppCompatActivity() {
 
             if (!anyError) {
                 results += getString(R.string.test_all_ok)
-                // Persist working values so keyboard can use them immediately.
-                secureSettings.save(openAi, speech)
+                try {
+                    secureSettings.save(openAi, speech)
+                } catch (t: Throwable) {
+                    anyError = true
+                    results += "Save failed: ${t.message ?: "unknown error"}"
+                }
             }
 
             showTestResult(results.joinToString("\n"), isError = anyError)
