@@ -7,11 +7,20 @@
     <color name="accent">#0F766E</color>
     <color name="accent_soft">#CCFBF1</color>
     <color name="accent_pressed">#0D9488</color>
-    <color name="key_bg">#FFFFFF</color>
-    <color name="key_bg_special">#E2E8F0</color>
-    <color name="key_text">#0F172A</color>
-    <color name="keyboard_bg">#E8EEF4</color>
-    <color name="status_error">#B91C1C</color>
-    <color name="status_ok">#0F766E</color>
-    <color name="divider">#CBD5E1</color>
+
+    <!-- Gboard-like dark keyboard -->
+    <color name="keyboard_bg">#000000</color>
+    <color name="key_bg">#2C2C2E</color>
+    <color name="key_bg_special">#1C1C1E</color>
+    <color name="key_bg_pressed">#3A3A3C</color>
+    <color name="key_text">#FFFFFF</color>
+    <color name="key_text_muted">#AEAEB2</color>
+    <color name="key_shift_active">#0A84FF</color>
+    <color name="ai_chip_bg">#1C1C1E</color>
+    <color name="ai_chip_text">#64D2FF</color>
+    <color name="status_muted">#8E8E93</color>
+
+    <color name="status_error">#FF453A</color>
+    <color name="status_ok">#30D158</color>
+    <color name="divider">#2C2C2E</color>
 </resources>

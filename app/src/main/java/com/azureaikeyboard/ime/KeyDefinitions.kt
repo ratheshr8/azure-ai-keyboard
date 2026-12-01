@@ -8,7 +8,9 @@ enum class KeyType {
     ABC,
     SPACE,
     ENTER,
-    PERIOD
+    PERIOD,
+    GLOBE,
+    SPACER
 }
 
 data class KeySpec(
@@ -21,45 +23,56 @@ data class KeySpec(
 
 object KeyDefinitions {
 
+    /**
+     * Gboard-like English layout:
+     * numbers always visible, then QWERTY, then bottom action row.
+     */
     val letters: List<List<KeySpec>> = listOf(
+        "1234567890".map { KeySpec(KeyType.CHARACTER, it.toString()) },
         "qwertyuiop".map { KeySpec(KeyType.CHARACTER, it.toString()) },
-        "asdfghjkl".map { KeySpec(KeyType.CHARACTER, it.toString()) },
+        listOf(KeySpec(KeyType.SPACER, "", weight = 0.55f)) +
+            "asdfghjkl".map { KeySpec(KeyType.CHARACTER, it.toString()) } +
+            listOf(KeySpec(KeyType.SPACER, "", weight = 0.55f)),
         listOf(
-            KeySpec(KeyType.SHIFT, "⇧", weight = 1.4f, special = true)
+            KeySpec(KeyType.SHIFT, "⇧", weight = 1.45f, special = true)
         ) + "zxcvbnm".map { KeySpec(KeyType.CHARACTER, it.toString()) } + listOf(
-            KeySpec(KeyType.DELETE, "⌫", weight = 1.4f, special = true)
+            KeySpec(KeyType.DELETE, "⌫", weight = 1.45f, special = true)
         ),
         listOf(
-            KeySpec(KeyType.SYMBOLS, "123", weight = 1.4f, special = true),
+            KeySpec(KeyType.SYMBOLS, "!#1", weight = 1.35f, special = true),
+            KeySpec(KeyType.GLOBE, "🌐", weight = 1.1f, special = true),
             KeySpec(KeyType.CHARACTER, ",", special = true),
-            KeySpec(KeyType.SPACE, "space", weight = 4.5f, special = true),
+            KeySpec(KeyType.SPACE, "English", weight = 4.4f, special = true),
             KeySpec(KeyType.PERIOD, ".", special = true),
-            KeySpec(KeyType.ENTER, "↵", weight = 1.6f, special = true)
+            KeySpec(KeyType.ENTER, "↵", weight = 1.35f, special = true)
         )
     )
 
     val symbols: List<List<KeySpec>> = listOf(
         "1234567890".map { KeySpec(KeyType.CHARACTER, it.toString()) },
-        listOf("@", "#", "$", "%", "&", "-", "+", "(", ")").map {
+        listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/").map {
+            KeySpec(KeyType.CHARACTER, it)
+        },
+        listOf("*", "\"", "'", ":", ";", "!", "?", "_", "=", "\\").map {
             KeySpec(KeyType.CHARACTER, it)
         },
         listOf(
-            KeySpec(KeyType.SHIFT, "⇧", weight = 1.4f, special = true),
-            KeySpec(KeyType.CHARACTER, "*"),
-            KeySpec(KeyType.CHARACTER, "\""),
-            KeySpec(KeyType.CHARACTER, "'"),
-            KeySpec(KeyType.CHARACTER, ":"),
-            KeySpec(KeyType.CHARACTER, ";"),
-            KeySpec(KeyType.CHARACTER, "!"),
-            KeySpec(KeyType.CHARACTER, "?"),
-            KeySpec(KeyType.DELETE, "⌫", weight = 1.4f, special = true)
+            KeySpec(KeyType.SHIFT, "⇧", weight = 1.45f, special = true),
+            KeySpec(KeyType.CHARACTER, "<"),
+            KeySpec(KeyType.CHARACTER, ">"),
+            KeySpec(KeyType.CHARACTER, "["),
+            KeySpec(KeyType.CHARACTER, "]"),
+            KeySpec(KeyType.CHARACTER, "{"),
+            KeySpec(KeyType.CHARACTER, "}"),
+            KeySpec(KeyType.DELETE, "⌫", weight = 1.45f, special = true)
         ),
         listOf(
-            KeySpec(KeyType.ABC, "ABC", weight = 1.4f, special = true),
-            KeySpec(KeyType.CHARACTER, "/", special = true),
-            KeySpec(KeyType.SPACE, "space", weight = 4.5f, special = true),
-            KeySpec(KeyType.CHARACTER, "_", special = true),
-            KeySpec(KeyType.ENTER, "↵", weight = 1.6f, special = true)
+            KeySpec(KeyType.ABC, "ABC", weight = 1.35f, special = true),
+            KeySpec(KeyType.GLOBE, "🌐", weight = 1.1f, special = true),
+            KeySpec(KeyType.CHARACTER, ",", special = true),
+            KeySpec(KeyType.SPACE, "English", weight = 4.4f, special = true),
+            KeySpec(KeyType.CHARACTER, ".", special = true),
+            KeySpec(KeyType.ENTER, "↵", weight = 1.35f, special = true)
         )
     )
 }

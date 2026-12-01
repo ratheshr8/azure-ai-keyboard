@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -85,12 +86,25 @@ class KeyboardController(
         }
     }
 
+    private fun showInputMethodPicker() {
+        try {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showInputMethodPicker()
+        } catch (t: Throwable) {
+            Toast.makeText(
+                context,
+                "Could not open keyboard picker: ${t.message ?: t.javaClass.simpleName}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     fun setStatus(message: String, isError: Boolean) {
         binding.statusText.text = message
         binding.statusText.setTextColor(
             ContextCompat.getColor(
                 context,
-                if (isError) R.color.status_error else R.color.ink_muted
+                if (isError) R.color.status_error else R.color.status_muted
             )
         )
     }
@@ -110,7 +124,7 @@ class KeyboardController(
             binding.btnVoice.text = context.getString(R.string.status_listening)
         } else {
             binding.btnVoice.setBackgroundResource(R.drawable.bg_ai_chip)
-            binding.btnVoice.setTextColor(ContextCompat.getColor(context, R.color.accent))
+            binding.btnVoice.setTextColor(ContextCompat.getColor(context, R.color.ai_chip_text))
             binding.btnVoice.text = context.getString(R.string.action_voice)
         }
     }
@@ -125,10 +139,17 @@ class KeyboardController(
 
     private fun renderKeys() {
         val rows = if (symbolsMode) KeyDefinitions.symbols else KeyDefinitions.letters
-        val containers = listOf(binding.row1, binding.row2, binding.row3, binding.row4)
+        val containers = listOf(
+            binding.row1,
+            binding.row2,
+            binding.row3,
+            binding.row4,
+            binding.row5
+        )
         containers.forEach { it.removeAllViews() }
 
         rows.forEachIndexed { index, row ->
+            if (index >= containers.size) return@forEachIndexed
             val container = containers[index]
             row.forEach { spec ->
                 container.addView(createKeyView(spec))
@@ -137,36 +158,66 @@ class KeyboardController(
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun createKeyView(spec: KeySpec): TextView {
+    private fun createKeyView(spec: KeySpec): View {
+        if (spec.type == KeyType.SPACER) {
+            return View(context).apply {
+                val height = context.resources.getDimensionPixelSize(R.dimen.key_height)
+                val margin = context.resources.getDimensionPixelSize(R.dimen.key_margin)
+                layoutParams = LinearLayout.LayoutParams(0, height, spec.weight).also {
+                    it.setMargins(margin, margin, margin, margin)
+                }
+                isClickable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        }
+
         val key = TextView(context)
+        val shiftActive = shiftOn || shiftLocked || capsAfterSentence
         val label = when {
             spec.type == KeyType.CHARACTER && !symbolsMode -> {
-                if (shiftOn || shiftLocked || capsAfterSentence) {
-                    spec.label.uppercase()
-                } else {
-                    spec.label.lowercase()
-                }
+                if (shiftActive) spec.label.uppercase() else spec.label.lowercase()
             }
             else -> spec.label
         }
         key.text = label
         key.gravity = Gravity.CENTER
-        key.setTextColor(ContextCompat.getColor(context, R.color.key_text))
-        key.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (spec.type == KeyType.SPACE) 14f else 18f)
-        key.typeface = Typeface.DEFAULT_BOLD
-        key.setBackgroundResource(
-            if (spec.special) R.drawable.bg_key_special else R.drawable.bg_key
+        key.setTextColor(
+            ContextCompat.getColor(
+                context,
+                if (spec.type == KeyType.SPACE) R.color.key_text_muted else R.color.key_text
+            )
         )
+        key.setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            when (spec.type) {
+                KeyType.SPACE -> 13f
+                KeyType.SYMBOLS, KeyType.ABC -> 14f
+                KeyType.GLOBE -> 16f
+                else -> 18f
+            }
+        )
+        key.typeface = if (spec.type == KeyType.SPACE) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
+
+        val background = when {
+            spec.type == KeyType.SHIFT && (shiftOn || shiftLocked) -> R.drawable.bg_key_shift_active
+            spec.special -> R.drawable.bg_key_special
+            else -> R.drawable.bg_key
+        }
+        key.setBackgroundResource(background)
+
+        if (spec.type == KeyType.SHIFT && (shiftOn || shiftLocked)) {
+            key.setTextColor(ContextCompat.getColor(context, R.color.key_shift_active))
+        }
+
         val height = context.resources.getDimensionPixelSize(R.dimen.key_height)
         val margin = context.resources.getDimensionPixelSize(R.dimen.key_margin)
         val params = LinearLayout.LayoutParams(0, height, spec.weight)
         params.setMargins(margin, margin, margin, margin)
         key.layoutParams = params
 
-        if (spec.type == KeyType.DELETE) {
-            key.setOnTouchListener(RepeatDeleteListener())
-        } else {
-            key.setOnClickListener { onKey(spec) }
+        when (spec.type) {
+            KeyType.DELETE -> key.setOnTouchListener(RepeatDeleteListener())
+            else -> key.setOnClickListener { onKey(spec) }
         }
         if (spec.type == KeyType.SHIFT) {
             key.setOnLongClickListener {
@@ -180,10 +231,11 @@ class KeyboardController(
     }
 
     private fun onKey(spec: KeySpec) {
-        val ic = callbacks.inputConnection() ?: return
+        val ic = callbacks.inputConnection()
         try {
             when (spec.type) {
                 KeyType.CHARACTER, KeyType.PERIOD -> {
+                    if (ic == null) return
                     val raw = if (spec.type == KeyType.PERIOD) "." else spec.output
                     val text = if (!symbolsMode && raw.length == 1 && raw[0].isLetter()) {
                         if (shiftOn || shiftLocked || capsAfterSentence) {
@@ -202,14 +254,15 @@ class KeyboardController(
                     renderKeys()
                 }
                 KeyType.SPACE -> {
-                    ic.commitText(" ", 1)
+                    ic?.commitText(" ", 1)
                     if (capsAfterSentence && !shiftLocked) {
                         shiftOn = true
                         renderKeys()
                     }
                 }
-                KeyType.DELETE -> ic.deleteSurroundingText(1, 0)
+                KeyType.DELETE -> ic?.deleteSurroundingText(1, 0)
                 KeyType.ENTER -> {
+                    if (ic == null) return
                     val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
                     val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
                     val sent = ic.sendKeyEvent(down) && ic.sendKeyEvent(up)
@@ -234,6 +287,8 @@ class KeyboardController(
                     symbolsMode = false
                     renderKeys()
                 }
+                KeyType.GLOBE -> showInputMethodPicker()
+                KeyType.SPACER -> Unit
             }
         } catch (_: Throwable) {
             // Never let a single keypress crash the IME process.
