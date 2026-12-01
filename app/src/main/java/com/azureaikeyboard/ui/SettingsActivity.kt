@@ -1,169 +1,244 @@
 package com.azureaikeyboard.ui
 
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputType
+import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.lifecycle.lifecycleScope
-import com.azureaikeyboard.R
 import com.azureaikeyboard.azure.AzureApiException
 import com.azureaikeyboard.azure.AzureOpenAiClient
 import com.azureaikeyboard.azure.AzureSpeechClient
 import com.azureaikeyboard.data.AzureOpenAiConfig
 import com.azureaikeyboard.data.AzureSpeechConfig
+import com.azureaikeyboard.data.CrashReporter
 import com.azureaikeyboard.data.SecureSettings
-import com.azureaikeyboard.databinding.ActivitySettingsBinding
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class SettingsActivity : AppCompatActivity() {
+/**
+ * Settings screen built with framework widgets only (no ViewBinding / Material)
+ * so opening Azure Settings cannot crash on theme inflation.
+ */
+class SettingsActivity : Activity() {
 
-    private var binding: ActivitySettingsBinding? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     private var secureSettings: SecureSettings? = null
-    private val openAiClient = AzureOpenAiClient()
-    private val speechClient = AzureSpeechClient()
+    private var openAiClient: AzureOpenAiClient? = null
+    private var speechClient: AzureSpeechClient? = null
+
+    private lateinit var inputEndpoint: EditText
+    private lateinit var inputApiKey: EditText
+    private lateinit var inputDeployment: EditText
+    private lateinit var inputApiVersion: EditText
+    private lateinit var inputSpeechRegion: EditText
+    private lateinit var inputSpeechKey: EditText
+    private lateinit var testProgress: ProgressBar
+    private lateinit var testResult: TextView
+    private lateinit var btnTest: Button
+    private lateinit var btnSave: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         try {
-            val inflated = ActivitySettingsBinding.inflate(layoutInflater)
-            binding = inflated
-            setContentView(inflated.root)
-            secureSettings = SecureSettings(applicationContext)
-            bindUi(inflated)
+            super.onCreate(savedInstanceState)
         } catch (t: Throwable) {
-            showFatalFallback(t)
+            CrashReporter.record(applicationContext, t)
+            // Last resort: still try to show something.
+            runCatching {
+                setContentView(errorView("Activity start failed: ${t.javaClass.simpleName}: ${t.message}"))
+            }
+            return
+        }
+
+        try {
+            secureSettings = SecureSettings(applicationContext)
+            openAiClient = AzureOpenAiClient()
+            speechClient = AzureSpeechClient()
+            setContentView(buildUi())
+            populateFields()
+        } catch (t: Throwable) {
+            CrashReporter.record(applicationContext, t)
+            setContentView(errorView("Settings failed: ${t.javaClass.simpleName}: ${t.message}"))
+            Toast.makeText(
+                applicationContext,
+                "Settings error: ${t.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
-    private fun showFatalFallback(t: Throwable) {
-        val message = "Settings could not open:\n${t.javaClass.simpleName}: ${t.message}"
-        val text = TextView(this).apply {
-            this.text = message
-            setPadding(48, 48, 48, 48)
-            setTextColor(0xFFB91C1C.toInt())
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun errorView(message: String): View {
+        return TextView(this).apply {
+            text = message
+            setTextColor(Color.parseColor("#B91C1C"))
+            setPadding(dp(24), dp(48), dp(24), dp(24))
             textSize = 15f
+            setBackgroundColor(Color.parseColor("#F8FAFC"))
         }
+    }
+
+    private fun buildUi(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF8FAFC.toInt())
-            addView(text)
+            setBackgroundColor(Color.parseColor("#F8FAFC"))
+            setPadding(dp(20), dp(28), dp(20), dp(28))
         }
-        setContentView(root)
-        Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+
+        root.addView(sectionTitle("Azure AI Settings", 24f, bold = true))
+        root.addView(
+            bodyText("Keys stay on this device only. Do not share your APK if keys are saved.")
+        )
+
+        root.addView(sectionTitle("Azure OpenAI", 16f, accent = true))
+        inputEndpoint = field("Endpoint (https://….openai.azure.com/)", InputType.TYPE_TEXT_VARIATION_URI)
+        inputApiKey = field("API key", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        inputDeployment = field("Deployment name", InputType.TYPE_CLASS_TEXT)
+        inputApiVersion = field("API version", InputType.TYPE_CLASS_TEXT)
+        root.addView(inputEndpoint)
+        root.addView(inputApiKey)
+        root.addView(inputDeployment)
+        root.addView(inputApiVersion)
+
+        root.addView(sectionTitle("Azure Speech", 16f, accent = true))
+        inputSpeechRegion = field("Region (e.g. eastus)", InputType.TYPE_CLASS_TEXT)
+        inputSpeechKey = field(
+            "Speech subscription key",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        root.addView(inputSpeechRegion)
+        root.addView(inputSpeechKey)
+
+        btnTest = Button(this).apply {
+            text = "Test Azure config"
+            setOnClickListener { safeAction { testAzureConfig() } }
+        }
+        btnSave = Button(this).apply {
+            text = "Save"
+            setOnClickListener { safeAction { save(finishAfter = true) } }
+        }
+        testProgress = ProgressBar(this).apply {
+            visibility = View.GONE
+        }
+        testResult = TextView(this).apply {
+            setTextColor(Color.parseColor("#475569"))
+            textSize = 13f
+            setPadding(0, dp(8), 0, dp(8))
+        }
+
+        root.addView(btnTest, marginTop(dp(16)))
+        root.addView(testProgress, marginTop(dp(8)))
+        root.addView(testResult)
+        root.addView(btnSave, marginTop(dp(8)))
+
+        return ScrollView(this).apply {
+            isFillViewport = true
+            addView(
+                root,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
     }
 
-    private fun bindUi(binding: ActivitySettingsBinding) {
+    private fun populateFields() {
         val settings = secureSettings ?: return
-
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
-            insets
-        }
-
         val openAi = settings.getOpenAiConfig()
         val speech = settings.getSpeechConfig()
-
-        binding.inputEndpoint.setText(openAi.endpoint)
-        binding.inputApiKey.setText(openAi.apiKey)
-        binding.inputDeployment.setText(openAi.deployment)
-        binding.inputApiVersion.setText(openAi.apiVersion)
-        binding.inputSpeechRegion.setText(speech.region)
-        binding.inputSpeechKey.setText(speech.subscriptionKey)
-
-        binding.btnTest.setOnClickListener { safeAction { testAzureConfig() } }
-        binding.btnSave.setOnClickListener { safeAction { save(finishAfter = true) } }
+        inputEndpoint.setText(openAi.endpoint)
+        inputApiKey.setText(openAi.apiKey)
+        inputDeployment.setText(openAi.deployment)
+        inputApiVersion.setText(openAi.apiVersion)
+        inputSpeechRegion.setText(speech.region)
+        inputSpeechKey.setText(speech.subscriptionKey)
     }
 
-    private fun requireBinding(): ActivitySettingsBinding =
-        binding ?: error("Settings UI is not ready")
+    private fun currentOpenAiConfig(): AzureOpenAiConfig = AzureOpenAiConfig(
+        endpoint = SecureSettings.normalizeEndpoint(inputEndpoint.text?.toString().orEmpty()),
+        apiKey = inputApiKey.text?.toString().orEmpty().trim(),
+        deployment = inputDeployment.text?.toString().orEmpty().trim(),
+        apiVersion = inputApiVersion.text?.toString().orEmpty().trim()
+            .ifBlank { SecureSettings.DEFAULT_API_VERSION }
+    )
 
-    private fun currentOpenAiConfig(): AzureOpenAiConfig {
-        val binding = requireBinding()
-        return AzureOpenAiConfig(
-            endpoint = SecureSettings.normalizeEndpoint(
-                binding.inputEndpoint.text?.toString().orEmpty()
-            ),
-            apiKey = binding.inputApiKey.text?.toString().orEmpty().trim(),
-            deployment = binding.inputDeployment.text?.toString().orEmpty().trim(),
-            apiVersion = binding.inputApiVersion.text?.toString()
-                .orEmpty()
-                .trim()
-                .ifBlank { SecureSettings.DEFAULT_API_VERSION }
-        )
-    }
-
-    private fun currentSpeechConfig(): AzureSpeechConfig {
-        val binding = requireBinding()
-        return AzureSpeechConfig(
-            region = binding.inputSpeechRegion.text?.toString().orEmpty().trim(),
-            subscriptionKey = binding.inputSpeechKey.text?.toString().orEmpty().trim()
-        )
-    }
+    private fun currentSpeechConfig(): AzureSpeechConfig = AzureSpeechConfig(
+        region = inputSpeechRegion.text?.toString().orEmpty().trim(),
+        subscriptionKey = inputSpeechKey.text?.toString().orEmpty().trim()
+    )
 
     private fun save(finishAfter: Boolean) {
         val settings = secureSettings ?: error("Settings store unavailable")
         settings.save(currentOpenAiConfig(), currentSpeechConfig())
-        Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
         if (finishAfter) finish()
     }
 
     private fun testAzureConfig() {
-        val binding = requireBinding()
         val settings = secureSettings ?: error("Settings store unavailable")
         val openAi = currentOpenAiConfig()
         val speech = currentSpeechConfig()
+        val clientOpenAi = openAiClient ?: error("OpenAI client unavailable")
+        val clientSpeech = speechClient ?: error("Speech client unavailable")
 
         val lines = mutableListOf<String>()
         if (!openAi.isConfigured) {
-            lines += getString(R.string.test_openai_missing)
+            lines += "OpenAI: fill endpoint, API key, and deployment first"
         }
         if (!speech.isConfigured) {
-            lines += getString(R.string.test_speech_missing)
+            lines += "Speech: fill region and subscription key first"
         }
         if (lines.isNotEmpty()) {
             showTestResult(lines.joinToString("\n"), isError = true)
             return
         }
 
-        binding.btnTest.isEnabled = false
-        binding.btnSave.isEnabled = false
-        binding.testProgress.visibility = View.VISIBLE
-        showTestResult(getString(R.string.test_running), isError = false)
+        btnTest.isEnabled = false
+        btnSave.isEnabled = false
+        testProgress.visibility = View.VISIBLE
+        showTestResult("Testing Azure OpenAI and Speech…", isError = false)
 
-        lifecycleScope.launch {
+        scope.launch {
             val results = mutableListOf<String>()
             var anyError = false
 
             try {
-                withContext(Dispatchers.IO) {
-                    openAiClient.testConnection(openAi)
-                }
-                results += getString(R.string.test_openai_ok)
+                withContext(Dispatchers.IO) { clientOpenAi.testConnection(openAi) }
+                results += "OpenAI: OK"
             } catch (e: Exception) {
                 anyError = true
                 results += "OpenAI: ${friendlyError(e)}"
             }
 
             try {
-                withContext(Dispatchers.IO) {
-                    speechClient.testConnection(speech)
-                }
-                results += getString(R.string.test_speech_ok)
+                withContext(Dispatchers.IO) { clientSpeech.testConnection(speech) }
+                results += "Speech: OK"
             } catch (e: Exception) {
                 anyError = true
                 results += "Speech: ${friendlyError(e)}"
             }
 
             if (!anyError) {
-                results += getString(R.string.test_all_ok)
+                results += "Both Azure OpenAI and Speech are working."
                 try {
                     settings.save(openAi, speech)
                 } catch (t: Throwable) {
@@ -173,9 +248,9 @@ class SettingsActivity : AppCompatActivity() {
             }
 
             showTestResult(results.joinToString("\n"), isError = anyError)
-            binding.testProgress.visibility = View.GONE
-            binding.btnTest.isEnabled = true
-            binding.btnSave.isEnabled = true
+            testProgress.visibility = View.GONE
+            btnTest.isEnabled = true
+            btnSave.isEnabled = true
         }
     }
 
@@ -184,17 +259,13 @@ class SettingsActivity : AppCompatActivity() {
             is AzureApiException -> error.message
             else -> error.message
         }.orEmpty()
-        return message.ifBlank { getString(R.string.error_network) }.take(180)
+        return message.ifBlank { "Network error — try again" }.take(180)
     }
 
     private fun showTestResult(message: String, isError: Boolean) {
-        val binding = this.binding ?: return
-        binding.testResult.text = message
-        binding.testResult.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (isError) R.color.status_error else R.color.status_ok
-            )
+        testResult.text = message
+        testResult.setTextColor(
+            Color.parseColor(if (isError) "#B91C1C" else "#0F766E")
         )
     }
 
@@ -202,11 +273,62 @@ class SettingsActivity : AppCompatActivity() {
         try {
             block()
         } catch (t: Throwable) {
+            CrashReporter.record(applicationContext, t)
             Toast.makeText(
                 this,
-                getString(R.string.action_failed) + ": " + (t.message ?: t.javaClass.simpleName),
+                "Something went wrong: ${t.message ?: t.javaClass.simpleName}",
                 Toast.LENGTH_LONG
             ).show()
         }
     }
+
+    private fun sectionTitle(
+        text: String,
+        sizeSp: Float,
+        bold: Boolean = false,
+        accent: Boolean = false
+    ): TextView = TextView(this).apply {
+        this.text = text
+        textSize = sizeSp
+        setTypeface(typeface, if (bold) Typeface.BOLD else Typeface.BOLD)
+        setTextColor(Color.parseColor(if (accent) "#0F766E" else "#0F172A"))
+        setPadding(0, dp(if (accent) 20 else 0), 0, dp(8))
+    }
+
+    private fun bodyText(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 13f
+        setTextColor(Color.parseColor("#475569"))
+        setPadding(0, 0, 0, dp(8))
+    }
+
+    private fun field(hint: String, inputType: Int): EditText = EditText(this).apply {
+        this.hint = hint
+        this.inputType = inputType
+        setSingleLine()
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setPadding(dp(12), dp(14), dp(12), dp(14))
+        setBackgroundColor(Color.WHITE)
+        setTextColor(Color.parseColor("#0F172A"))
+        setHintTextColor(Color.parseColor("#94A3B8"))
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = dp(8)
+        layoutParams = lp
+    }
+
+    private fun marginTop(top: Int): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).also { it.topMargin = top }
+
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics
+        ).toInt()
 }
