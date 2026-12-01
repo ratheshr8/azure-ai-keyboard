@@ -27,6 +27,14 @@
             android:textColor="@color/ink_muted"
             android:textSize="15sp" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/setup_attention_note"
+            android:textColor="@color/ink_muted"
+            android:textSize="13sp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -49,12 +57,15 @@
                 android:text="@string/setup_step1_body"
                 android:textColor="@color/ink_muted" />
 
-            <com.google.android.material.button.MaterialButton
+            <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnEnableKeyboard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="@string/btn_enable_keyboard" />
+                android:backgroundTint="@color/accent"
+                android:text="@string/btn_enable_keyboard"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white" />
         </LinearLayout>
 
         <LinearLayout
@@ -79,13 +90,15 @@
                 android:text="@string/setup_step2_body"
                 android:textColor="@color/ink_muted" />
 
-            <com.google.android.material.button.MaterialButton
+            <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnChooseKeyboard"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="@string/btn_choose_keyboard" />
+                android:backgroundTint="@color/accent_soft"
+                android:text="@string/btn_choose_keyboard"
+                android:textAllCaps="false"
+                android:textColor="@color/accent" />
         </LinearLayout>
 
         <LinearLayout
@@ -110,13 +123,25 @@
                 android:text="@string/setup_step3_body"
                 android:textColor="@color/ink_muted" />
 
-            <com.google.android.material.button.MaterialButton
+            <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnOpenSettings"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="@string/btn_open_settings" />
+                android:backgroundTint="@color/accent_soft"
+                android:text="@string/btn_open_settings"
+                android:textAllCaps="false"
+                android:textColor="@color/accent" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnMicPermission"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="@color/accent_soft"
+                android:text="@string/btn_mic_permission"
+                android:textAllCaps="false"
+                android:textColor="@color/accent" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

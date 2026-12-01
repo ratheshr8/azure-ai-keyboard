@@ -13,9 +13,12 @@
     <string name="setup_step2_body">In any text field, switch to Azure AI Keyboard from the input method picker.</string>
     <string name="setup_step3_title">3. Add your Azure keys</string>
     <string name="setup_step3_body">Enter Azure OpenAI and Azure Speech credentials so AI actions work.</string>
+    <string name="setup_attention_note">When enabling the keyboard, Android may show an “Attention” warning about typed text. That is normal — tap OK to continue.</string>
     <string name="btn_enable_keyboard">Enable keyboard</string>
     <string name="btn_open_settings">Azure settings</string>
     <string name="btn_choose_keyboard">Choose input method</string>
+    <string name="btn_mic_permission">Allow microphone</string>
+    <string name="action_failed">Something went wrong. Try again.</string>
 
     <string name="action_fix_grammar">Fix grammar</string>
     <string name="action_form_sentence">Form sentence</string>
@@ -47,7 +50,7 @@
     <string name="btn_save">Save</string>
     <string name="btn_test_azure">Test Azure config</string>
     <string name="settings_saved">Settings saved</string>
-    <string name="settings_security_note">Keys stay on this device in encrypted storage. Do not share your APK if keys are saved.</string>
+    <string name="settings_security_note">Keys stay on this device only. Do not share your APK if keys are saved.</string>
     <string name="test_running">Testing Azure OpenAI and Speech…</string>
     <string name="test_openai_ok">OpenAI: OK</string>
     <string name="test_speech_ok">Speech: OK</string>
