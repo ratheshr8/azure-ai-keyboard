@@ -1,9 +1,10 @@
 name: Build and Release APK
 
-# Manual / tag only — normal main pushes do not publish a release.
+# Temporarily also runs on main so v1.3.0 can publish; restore to tag/manual after release.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags:
       - 'v*'
 
@@ -44,7 +45,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+            echo "name=v1.3.0" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create GitHub Release with APK
@@ -55,10 +56,16 @@ jobs:
           generate_release_notes: false
           body: |
             ## Install
-            1. Uninstall the old Azure AI Keyboard app
-            2. Download **`app-debug.apk`** below and install
-            3. Open app → allow microphone → Enable keyboard → Choose input method
-            4. Azure settings → enter keys → **Test Azure config**
+            1. Uninstall the old app
+            2. Download **`app-debug.apk`** and install
+            3. Switch to Azure AI Keyboard
+
+            ## What's new in v1.3.0
+            - Dark Gboard-style keyboard UI (black background, rounded keys)
+            - Always-visible number row
+            - Bottom row with `!#1`, globe (input picker), English space bar
+            - Blue shift outline when caps is on
+            - AI actions kept above the keys
 
             Endpoint: `https://YOUR-RESOURCE.openai.azure.com`
           files: app/build/outputs/apk/debug/app-debug.apk
