@@ -1,9 +1,10 @@
 name: Build and Release APK
 
-# Manual / tag only — normal main pushes do not publish a release.
+# Temporarily also runs on main so v1.2.1 can publish; restore to tag/manual after release.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags:
       - 'v*'
 
@@ -44,7 +45,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+            echo "name=v1.2.1" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create GitHub Release with APK
@@ -55,10 +56,14 @@ jobs:
           generate_release_notes: false
           body: |
             ## Install
-            1. Uninstall the old Azure AI Keyboard app
+            1. **Uninstall** the old Azure AI Keyboard app completely
             2. Download **`app-debug.apk`** below and install
-            3. Open app → allow microphone → Enable keyboard → Choose input method
-            4. Azure settings → enter keys → **Test Azure config**
+            3. Open app → **Azure settings** (should stay open)
+
+            ## What's new in v1.2.1
+            - Rewrote Azure Settings as a plain Android Activity with programmatic UI
+            - Removed Material/ViewBinding from Settings open path (was crashing silently)
+            - Crash reporter shows last error on the setup screen if anything still fails
 
             Endpoint: `https://YOUR-RESOURCE.openai.azure.com`
           files: app/build/outputs/apk/debug/app-debug.apk
