@@ -2,7 +2,7 @@
 
 English Android keyboard with Azure-powered **grammar correction**, **sentence formation**, and **Tamil voice → English** translation.
 
-**Latest release:** [v1.1.1](https://github.com/ratheshr8/azure-ai-keyboard/releases/tag/v1.1.1) — download `app-debug.apk` from Assets.
+**Latest release:** [v1.2.0](https://github.com/ratheshr8/azure-ai-keyboard/releases/tag/v1.2.0) — download `app-debug.apk` from Assets.
 
 ## Features
 
@@ -10,7 +10,7 @@ English Android keyboard with Azure-powered **grammar correction**, **sentence f
 - **Fix grammar** — corrects selected text (or the whole field)
 - **Form sentence** — turns rough notes into one clear English sentence
 - **Tamil → EN** — tap to start listening, tap again to stop; Azure Speech recognizes Tamil (`ta-IN`), Azure OpenAI translates to English and inserts it at the cursor
-- Azure credentials stored on-device with `EncryptedSharedPreferences`
+- Azure credentials stored on-device (local SharedPreferences)
 
 ## Requirements
 
@@ -22,11 +22,13 @@ English Android keyboard with Azure-powered **grammar correction**, **sentence f
 
 ## Setup on your phone
 
-1. Open the project in Android Studio and run **app** on a device or emulator.
-2. Launch **Azure AI Keyboard** and allow microphone access.
-3. Tap **Enable keyboard** → turn on **Azure AI Keyboard** in system settings.
-4. Tap **Choose input method** and select **Azure AI Keyboard**.
-5. Tap **Azure settings** and enter:
+1. Install the APK from the latest GitHub Release (or run from Android Studio).
+2. Open **Azure AI Keyboard**.
+3. Tap **Allow microphone** (needed for Tamil voice).
+4. Tap **Enable keyboard** → turn on **Azure AI Keyboard**.
+   - Android may show an **Attention** warning about typed text. That is normal — tap **OK**.
+5. Tap **Choose input method** and select **Azure AI Keyboard**.
+6. Tap **Azure settings** and enter:
 
 | Field | Example |
 | --- | --- |
@@ -37,7 +39,8 @@ English Android keyboard with Azure-powered **grammar correction**, **sentence f
 | Speech region | `eastus` |
 | Speech key | your Azure Speech subscription key |
 
-6. Open any text field, switch to this keyboard, and use the AI bar above the keys.
+7. Tap **Test Azure config**, then **Save**.
+8. Open any text field, switch to this keyboard, and use the AI bar above the keys.
 
 ### Voice tip
 
@@ -62,6 +65,6 @@ app/src/main/java/com/azureaikeyboard/
   ime/       # InputMethodService + QWERTY UI
   azure/     # OpenAI + Speech REST clients
   voice/     # WAV microphone capture
-  data/      # Encrypted settings
+  data/      # Local settings
   ui/        # Setup + Settings screens
 ```
