@@ -71,14 +71,15 @@ class KeyboardController(
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                 )
             }
             context.startActivity(intent)
         } catch (t: Throwable) {
             Toast.makeText(
                 context,
-                context.getString(R.string.action_failed) + ": " + (t.message ?: "settings"),
+                "Could not open settings: ${t.javaClass.simpleName}: ${t.message}",
                 Toast.LENGTH_LONG
             ).show()
         }

@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Light (non-DayNight) theme avoids OEM DayNight crashes. -->
-    <style name="Theme.AzureAiKeyboard" parent="Theme.MaterialComponents.Light.NoActionBar">
+    <!-- AppCompat (not MaterialComponents) — avoids OEM Material inflate crashes. -->
+    <style name="Theme.AzureAiKeyboard" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
-        <item name="colorPrimaryVariant">@color/accent</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        <item name="colorSecondary">@color/accent</item>
+        <item name="colorPrimaryDark">@color/accent</item>
+        <item name="colorAccent">@color/accent</item>
         <item name="android:statusBarColor">@color/paper</item>
         <item name="android:navigationBarColor">@color/paper</item>
         <item name="android:windowBackground">@color/paper</item>
@@ -13,8 +12,18 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <style name="Theme.AzureAiKeyboard.Keyboard" parent="Theme.MaterialComponents.Light.NoActionBar">
+    <style name="Theme.AzureAiKeyboard.Keyboard" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@color/keyboard_bg</item>
         <item name="colorPrimary">@color/accent</item>
+        <item name="colorAccent">@color/accent</item>
+    </style>
+
+    <!-- Plain framework-friendly theme for SettingsActivity. -->
+    <style name="Theme.AzureAiKeyboard.Settings" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/paper</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>
