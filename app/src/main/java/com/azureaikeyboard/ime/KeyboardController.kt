@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -14,13 +17,14 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.azureaikeyboard.R
 import com.azureaikeyboard.databinding.KeyboardViewBinding
 import com.azureaikeyboard.ui.SettingsActivity
 
 class KeyboardController(
-    private val context: Context,
+    baseContext: Context,
     private val callbacks: Callbacks
 ) {
 
@@ -31,6 +35,10 @@ class KeyboardController(
         fun onVoiceToggle()
         fun isBusy(): Boolean
     }
+
+    // IME service context is not themed; wrap so layout inflation never crashes on attrs.
+    private val context: Context =
+        ContextThemeWrapper(baseContext, R.style.Theme_AzureAiKeyboard_Keyboard)
 
     private val binding: KeyboardViewBinding =
         KeyboardViewBinding.inflate(LayoutInflater.from(context))
@@ -43,22 +51,37 @@ class KeyboardController(
     private var capsAfterSentence = true
 
     init {
-        binding.btnFixGrammar.setOnClickListener { if (!callbacks.isBusy()) callbacks.onFixGrammar() }
-        binding.btnFormSentence.setOnClickListener { if (!callbacks.isBusy()) callbacks.onFormSentence() }
-        binding.btnVoice.setOnClickListener { callbacks.onVoiceToggle() }
-        binding.btnSettings.setOnClickListener {
-            val appContext = context.applicationContext
-            val intent = Intent(appContext, SettingsActivity::class.java).apply {
+        binding.btnFixGrammar.setOnClickListener {
+            runCatching { if (!callbacks.isBusy()) callbacks.onFixGrammar() }
+        }
+        binding.btnFormSentence.setOnClickListener {
+            runCatching { if (!callbacks.isBusy()) callbacks.onFormSentence() }
+        }
+        binding.btnVoice.setOnClickListener {
+            runCatching { callbacks.onVoiceToggle() }
+        }
+        binding.btnSettings.setOnClickListener { openSettings() }
+        renderKeys()
+        setStatus(context.getString(R.string.status_ready), isError = false)
+    }
+
+    private fun openSettings() {
+        try {
+            val intent = Intent(context, SettingsActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
                 )
             }
-            appContext.startActivity(intent)
+            context.startActivity(intent)
+        } catch (t: Throwable) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.action_failed) + ": " + (t.message ?: "settings"),
+                Toast.LENGTH_LONG
+            ).show()
         }
-        renderKeys()
-        setStatus(context.getString(R.string.status_ready), isError = false)
     }
 
     fun setStatus(message: String, isError: Boolean) {
@@ -92,7 +115,6 @@ class KeyboardController(
     }
 
     fun onStartInput(info: EditorInfo?) {
-        // Fresh field: capitalize first letter.
         capsAfterSentence = true
         if (!shiftLocked) {
             shiftOn = true
@@ -140,9 +162,10 @@ class KeyboardController(
         params.setMargins(margin, margin, margin, margin)
         key.layoutParams = params
 
-        key.setOnClickListener { onKey(spec) }
         if (spec.type == KeyType.DELETE) {
             key.setOnTouchListener(RepeatDeleteListener())
+        } else {
+            key.setOnClickListener { onKey(spec) }
         }
         if (spec.type == KeyType.SHIFT) {
             key.setOnLongClickListener {
@@ -157,62 +180,68 @@ class KeyboardController(
 
     private fun onKey(spec: KeySpec) {
         val ic = callbacks.inputConnection() ?: return
-        when (spec.type) {
-            KeyType.CHARACTER, KeyType.PERIOD -> {
-                val raw = if (spec.type == KeyType.PERIOD) "." else spec.output
-                val text = if (!symbolsMode && raw.length == 1 && raw[0].isLetter()) {
-                    if (shiftOn || shiftLocked || capsAfterSentence) raw.uppercase() else raw.lowercase()
-                } else {
-                    raw
+        try {
+            when (spec.type) {
+                KeyType.CHARACTER, KeyType.PERIOD -> {
+                    val raw = if (spec.type == KeyType.PERIOD) "." else spec.output
+                    val text = if (!symbolsMode && raw.length == 1 && raw[0].isLetter()) {
+                        if (shiftOn || shiftLocked || capsAfterSentence) {
+                            raw.uppercase()
+                        } else {
+                            raw.lowercase()
+                        }
+                    } else {
+                        raw
+                    }
+                    ic.commitText(text, 1)
+                    capsAfterSentence = text == "." || text == "!" || text == "?"
+                    if (!shiftLocked) {
+                        shiftOn = false
+                    }
+                    renderKeys()
                 }
-                ic.commitText(text, 1)
-                capsAfterSentence = text == "." || text == "!" || text == "?"
-                if (!shiftLocked) {
-                    shiftOn = false
+                KeyType.SPACE -> {
+                    ic.commitText(" ", 1)
+                    if (capsAfterSentence && !shiftLocked) {
+                        shiftOn = true
+                        renderKeys()
+                    }
                 }
-                renderKeys()
-            }
-            KeyType.SPACE -> {
-                ic.commitText(" ", 1)
-                if (capsAfterSentence && !shiftLocked) {
-                    shiftOn = true
+                KeyType.DELETE -> ic.deleteSurroundingText(1, 0)
+                KeyType.ENTER -> {
+                    val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+                    val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+                    val sent = ic.sendKeyEvent(down) && ic.sendKeyEvent(up)
+                    if (!sent) {
+                        ic.commitText("\n", 1)
+                    }
+                }
+                KeyType.SHIFT -> {
+                    if (shiftLocked) {
+                        shiftLocked = false
+                        shiftOn = false
+                    } else {
+                        shiftOn = !shiftOn
+                    }
+                    renderKeys()
+                }
+                KeyType.SYMBOLS -> {
+                    symbolsMode = true
+                    renderKeys()
+                }
+                KeyType.ABC -> {
+                    symbolsMode = false
                     renderKeys()
                 }
             }
-            KeyType.DELETE -> {
-                ic.deleteSurroundingText(1, 0)
-            }
-            KeyType.ENTER -> {
-                val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
-                val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
-                val sent = ic.sendKeyEvent(down) && ic.sendKeyEvent(up)
-                if (!sent) {
-                    ic.commitText("\n", 1)
-                }
-            }
-            KeyType.SHIFT -> {
-                if (shiftLocked) {
-                    shiftLocked = false
-                    shiftOn = false
-                } else {
-                    shiftOn = !shiftOn
-                }
-                renderKeys()
-            }
-            KeyType.SYMBOLS -> {
-                symbolsMode = true
-                renderKeys()
-            }
-            KeyType.ABC -> {
-                symbolsMode = false
-                renderKeys()
-            }
+        } catch (_: Throwable) {
+            // Never let a single keypress crash the IME process.
         }
     }
 
     private inner class RepeatDeleteListener : View.OnTouchListener {
         private var repeating = false
-        private val handler = android.os.Handler(context.mainLooper)
+        private val handler = Handler(Looper.getMainLooper())
         private val repeatRunnable = object : Runnable {
             override fun run() {
                 if (!repeating) return
@@ -222,7 +251,7 @@ class KeyboardController(
         }
 
         override fun onTouch(v: View, event: MotionEvent): Boolean {
-            when (event.action) {
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     repeating = true
                     callbacks.inputConnection()?.deleteSurroundingText(1, 0)
