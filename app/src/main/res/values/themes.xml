@@ -12,10 +12,11 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <style name="Theme.AzureAiKeyboard.Keyboard" parent="Theme.AppCompat.Light.NoActionBar">
+    <style name="Theme.AzureAiKeyboard.Keyboard" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/keyboard_bg</item>
-        <item name="colorPrimary">@color/accent</item>
-        <item name="colorAccent">@color/accent</item>
+        <item name="colorPrimary">@color/key_shift_active</item>
+        <item name="colorAccent">@color/key_shift_active</item>
+        <item name="android:textColorPrimary">@color/key_text</item>
     </style>
 
     <!-- Plain framework-friendly theme for SettingsActivity. -->
