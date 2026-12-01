@@ -1,9 +1,10 @@
 name: Build and Release APK
 
-# Manual / tag only — normal main pushes do not publish a release.
+# Temporarily also runs on main so v1.2.2 can publish; restore to tag/manual after release.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags:
       - 'v*'
 
@@ -44,7 +45,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+            echo "name=v1.2.2" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create GitHub Release with APK
@@ -55,10 +56,14 @@ jobs:
           generate_release_notes: false
           body: |
             ## Install
-            1. Uninstall the old Azure AI Keyboard app
+            1. **Uninstall** the old Azure AI Keyboard app completely
             2. Download **`app-debug.apk`** below and install
-            3. Open app → allow microphone → Enable keyboard → Choose input method
-            4. Azure settings → enter keys → **Test Azure config**
+            3. Open app → **Azure settings** (should open the form)
+
+            ## What's new in v1.2.2
+            - Fixed root cause of Settings crash: invalid OkHttp MediaType in AzureSpeechClient
+              (`codecs=audio/pcm` threw during class init → NoClassDefFoundError)
+            - Settings UI opens before creating Azure clients
 
             Endpoint: `https://YOUR-RESOURCE.openai.azure.com`
           files: app/build/outputs/apk/debug/app-debug.apk
