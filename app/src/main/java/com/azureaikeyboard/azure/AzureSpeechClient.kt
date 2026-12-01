@@ -87,7 +87,9 @@ class AzureSpeechClient(
     }
 
     companion object {
-        private val WAV_MEDIA = "audio/wav; codecs=audio/pcm; samplerate=16000".toMediaType()
+        // Keep this simple — OkHttp MediaType rejects unquoted '/' in parameter values
+        // (e.g. codecs=audio/pcm), which caused NoClassDefFoundError on Settings open.
+        private val WAV_MEDIA = "audio/wav".toMediaType()
 
         private fun defaultClient(): OkHttpClient =
             OkHttpClient.Builder()

@@ -30,8 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Settings screen built with framework widgets only (no ViewBinding / Material)
- * so opening Azure Settings cannot crash on theme inflation.
+ * Settings screen built with framework widgets only (no ViewBinding / Material).
+ * Azure clients are created lazily so a client class-init bug cannot block opening Settings.
  */
 class SettingsActivity : Activity() {
 
@@ -57,7 +57,6 @@ class SettingsActivity : Activity() {
             super.onCreate(savedInstanceState)
         } catch (t: Throwable) {
             CrashReporter.record(applicationContext, t)
-            // Last resort: still try to show something.
             runCatching {
                 setContentView(errorView("Activity start failed: ${t.javaClass.simpleName}: ${t.message}"))
             }
@@ -66,13 +65,14 @@ class SettingsActivity : Activity() {
 
         try {
             secureSettings = SecureSettings(applicationContext)
-            openAiClient = AzureOpenAiClient()
-            speechClient = AzureSpeechClient()
             setContentView(buildUi())
             populateFields()
         } catch (t: Throwable) {
             CrashReporter.record(applicationContext, t)
-            setContentView(errorView("Settings failed: ${t.javaClass.simpleName}: ${t.message}"))
+            val cause = t.cause?.let { " | cause=${it.javaClass.simpleName}: ${it.message}" }.orEmpty()
+            setContentView(
+                errorView("Settings failed: ${t.javaClass.simpleName}: ${t.message}$cause")
+            )
             Toast.makeText(
                 applicationContext,
                 "Settings error: ${t.javaClass.simpleName}",
@@ -84,6 +84,15 @@ class SettingsActivity : Activity() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun ensureClients() {
+        if (openAiClient == null) {
+            openAiClient = AzureOpenAiClient()
+        }
+        if (speechClient == null) {
+            speechClient = AzureSpeechClient()
+        }
     }
 
     private fun errorView(message: String): View {
@@ -197,8 +206,6 @@ class SettingsActivity : Activity() {
         val settings = secureSettings ?: error("Settings store unavailable")
         val openAi = currentOpenAiConfig()
         val speech = currentSpeechConfig()
-        val clientOpenAi = openAiClient ?: error("OpenAI client unavailable")
-        val clientSpeech = speechClient ?: error("Speech client unavailable")
 
         val lines = mutableListOf<String>()
         if (!openAi.isConfigured) {
@@ -211,6 +218,21 @@ class SettingsActivity : Activity() {
             showTestResult(lines.joinToString("\n"), isError = true)
             return
         }
+
+        try {
+            ensureClients()
+        } catch (t: Throwable) {
+            CrashReporter.record(applicationContext, t)
+            val cause = t.cause?.let { " | cause=${it.javaClass.simpleName}: ${it.message}" }.orEmpty()
+            showTestResult(
+                "Client init failed: ${t.javaClass.simpleName}: ${t.message}$cause",
+                isError = true
+            )
+            return
+        }
+
+        val clientOpenAi = openAiClient ?: error("OpenAI client unavailable")
+        val clientSpeech = speechClient ?: error("Speech client unavailable")
 
         btnTest.isEnabled = false
         btnSave.isEnabled = false
