@@ -1,10 +1,9 @@
 name: Build and Release APK
 
-# Temporarily also runs on main so v1.2.0 can publish; restore to tag/manual after release.
+# Manual / tag only — normal main pushes do not publish a release.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
     tags:
       - 'v*'
 
@@ -45,7 +44,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=v1.2.0" >> "$GITHUB_OUTPUT"
+            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create GitHub Release with APK
@@ -60,12 +59,6 @@ jobs:
             2. Download **`app-debug.apk`** below and install
             3. Open app → allow microphone → Enable keyboard → Choose input method
             4. Azure settings → enter keys → **Test Azure config**
-
-            ## What's new in v1.2.0
-            - Full crash hardening: themed IME inflate, safer Setup/Settings screens
-            - Plain EditText settings form (no Material TextInputLayout crash path)
-            - Removed conflicting `org.json` dependency
-            - Clarified Android “Attention” keyboard warning is normal — tap OK
 
             Endpoint: `https://YOUR-RESOURCE.openai.azure.com`
           files: app/build/outputs/apk/debug/app-debug.apk
