@@ -59,8 +59,8 @@ class AzureOpenAiClient(
         val url =
             "$endpoint/openai/deployments/${config.deployment}/chat/completions?api-version=${config.apiVersion}"
 
+        // Do not send temperature — some Azure models (e.g. newer GPT) only allow the default.
         val body = JSONObject()
-            .put("temperature", 0.2)
             .put(
                 "messages",
                 JSONArray()

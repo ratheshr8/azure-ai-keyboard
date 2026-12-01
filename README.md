@@ -2,7 +2,7 @@
 
 English Android keyboard with Azure-powered **grammar correction**, **sentence formation**, and **Tamil voice → English** translation.
 
-**Latest release:** [v1.2.2](https://github.com/ratheshr8/azure-ai-keyboard/releases/tag/v1.2.2) — download `app-debug.apk` from Assets.
+**Latest release:** [v1.2.3](https://github.com/ratheshr8/azure-ai-keyboard/releases/tag/v1.2.3) — download `app-debug.apk` from Assets.
 
 ## Features
 
