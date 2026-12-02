@@ -1,9 +1,10 @@
 name: Build and Release APK
 
-# Manual / tag only — normal main pushes do not publish a release.
+# Temporarily also on main so v1.4.0 can publish; restore to tag/manual after release.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags:
       - 'v*'
 
@@ -44,7 +45,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+            echo "name=v1.4.0" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create GitHub Release with APK
@@ -59,6 +60,13 @@ jobs:
             2. Download **`app-debug.apk`** below and install
             3. Open app → allow microphone → Enable keyboard → Choose input method
             4. Azure settings → enter keys → **Test Azure config**
+
+            ## What's new in v1.4.0
+            - **Tanglish** voice dictation (Tamil / English / mixed → Roman Tamil + English)
+            - Tamil → EN and Tanglish side by side in the AI bar, with Cancel
+            - Safer voice insert (cursor binding, discard on editor change, password fields blocked)
+            - Recorder stop-during-startup fix; Speech WAV Content-Type includes PCM params
+            - Typing: no per-keystroke keyboard rebuild; grapheme-safe backspace; imeOptions Enter; editor-driven caps
 
             Endpoint: `https://YOUR-RESOURCE.openai.azure.com`
           files: app/build/outputs/apk/debug/app-debug.apk
