@@ -23,6 +23,8 @@ import androidx.core.content.ContextCompat
 import com.azureaikeyboard.R
 import com.azureaikeyboard.databinding.KeyboardViewBinding
 import com.azureaikeyboard.ui.SettingsActivity
+import com.azureaikeyboard.voice.VoiceMode
+import com.azureaikeyboard.voice.VoicePhase
 
 class KeyboardController(
     baseContext: Context,
@@ -33,7 +35,8 @@ class KeyboardController(
         fun inputConnection(): InputConnection?
         fun onFixGrammar()
         fun onFormSentence()
-        fun onVoiceToggle()
+        fun onVoiceToggle(mode: VoiceMode)
+        fun onVoiceCancel()
         fun isBusy(): Boolean
     }
 
@@ -79,8 +82,14 @@ class KeyboardController(
         binding.btnFormSentence.setOnClickListener {
             runCatching { if (!callbacks.isBusy()) callbacks.onFormSentence() }
         }
-        binding.btnVoice.setOnClickListener {
-            runCatching { callbacks.onVoiceToggle() }
+        binding.btnVoiceTamilEn.setOnClickListener {
+            runCatching { callbacks.onVoiceToggle(VoiceMode.TAMIL_TO_EN) }
+        }
+        binding.btnVoiceTanglish.setOnClickListener {
+            runCatching { callbacks.onVoiceToggle(VoiceMode.TANGLISH) }
+        }
+        binding.btnVoiceCancel.setOnClickListener {
+            runCatching { callbacks.onVoiceCancel() }
         }
         binding.btnSettings.setOnClickListener { openSettings() }
         binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -146,15 +155,57 @@ class KeyboardController(
         binding.btnFormSentence.alpha = if (busy) 0.5f else 1f
     }
 
-    fun setListening(listening: Boolean) {
-        if (listening) {
-            binding.btnVoice.setBackgroundResource(R.drawable.bg_mic_active)
-            binding.btnVoice.setTextColor(ContextCompat.getColor(context, android.R.color.white))
-            binding.btnVoice.text = context.getString(R.string.status_listening)
+    /**
+     * Updates Tamil→EN / Tanglish chips and Cancel visibility for the voice session.
+     */
+    fun setVoicePhase(phase: VoicePhase, activeMode: VoiceMode?) {
+        val listeningOrWorking = phase == VoicePhase.LISTENING || phase == VoicePhase.TRANSCRIBING
+        binding.btnVoiceCancel.visibility = if (listeningOrWorking) View.VISIBLE else View.GONE
+
+        styleVoiceChip(
+            chip = binding.btnVoiceTamilEn,
+            labelRes = R.string.action_voice_tamil_en,
+            active = activeMode == VoiceMode.TAMIL_TO_EN && listeningOrWorking,
+            enabled = !listeningOrWorking || activeMode == VoiceMode.TAMIL_TO_EN
+        )
+        styleVoiceChip(
+            chip = binding.btnVoiceTanglish,
+            labelRes = R.string.action_voice_tanglish,
+            active = activeMode == VoiceMode.TANGLISH && listeningOrWorking,
+            enabled = !listeningOrWorking || activeMode == VoiceMode.TANGLISH
+        )
+
+        when {
+            phase == VoicePhase.LISTENING && activeMode == VoiceMode.TAMIL_TO_EN -> {
+                binding.btnVoiceTamilEn.text = context.getString(R.string.status_listening_tamil_en)
+            }
+            phase == VoicePhase.LISTENING && activeMode == VoiceMode.TANGLISH -> {
+                binding.btnVoiceTanglish.text = context.getString(R.string.status_listening_tanglish)
+            }
+            phase == VoicePhase.TRANSCRIBING && activeMode == VoiceMode.TAMIL_TO_EN -> {
+                binding.btnVoiceTamilEn.text = context.getString(R.string.status_transcribing)
+            }
+            phase == VoicePhase.TRANSCRIBING && activeMode == VoiceMode.TANGLISH -> {
+                binding.btnVoiceTanglish.text = context.getString(R.string.status_transcribing)
+            }
+        }
+    }
+
+    private fun styleVoiceChip(
+        chip: TextView,
+        labelRes: Int,
+        active: Boolean,
+        enabled: Boolean
+    ) {
+        chip.isEnabled = enabled
+        chip.alpha = if (enabled) 1f else 0.45f
+        if (active) {
+            chip.setBackgroundResource(R.drawable.bg_mic_active)
+            chip.setTextColor(ContextCompat.getColor(context, android.R.color.white))
         } else {
-            binding.btnVoice.setBackgroundResource(R.drawable.bg_ai_chip)
-            binding.btnVoice.setTextColor(ContextCompat.getColor(context, R.color.ai_chip_text))
-            binding.btnVoice.text = context.getString(R.string.action_voice)
+            chip.setBackgroundResource(R.drawable.bg_ai_chip)
+            chip.setTextColor(ContextCompat.getColor(context, R.color.ai_chip_text))
+            chip.text = context.getString(labelRes)
         }
     }
 

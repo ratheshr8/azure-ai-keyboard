@@ -18,6 +18,14 @@ import com.azureaikeyboard.azure.AzureOpenAiClient
 import com.azureaikeyboard.azure.AzureSpeechClient
 import com.azureaikeyboard.data.SecureSettings
 import com.azureaikeyboard.ui.SetupActivity
+import com.azureaikeyboard.voice.EmptySpeechException
+import com.azureaikeyboard.voice.RecordingCancelledException
+import com.azureaikeyboard.voice.TanglishPipeline
+import com.azureaikeyboard.voice.TanglishText
+import com.azureaikeyboard.voice.VoiceEditorAnchor
+import com.azureaikeyboard.voice.VoiceMode
+import com.azureaikeyboard.voice.VoicePhase
+import com.azureaikeyboard.voice.VoiceSessionController
 import com.azureaikeyboard.voice.WavAudioRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,9 +45,12 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
     private var keyboard: KeyboardController? = null
 
     private var busy = false
-    private var listening = false
     private var voiceJob: Job? = null
     private var recorder: WavAudioRecorder? = null
+    private var editorInfo: EditorInfo? = null
+    private var keyboardVisible = false
+
+    private val voiceSessions = VoiceSessionController()
 
     override fun onCreate() {
         super.onCreate()
@@ -67,12 +78,38 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         }
     }
 
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        val previous = editorInfo
+        editorInfo = attribute
+        if (voiceSessions.isActive) {
+            val fieldChanged =
+                previous?.fieldId != attribute?.fieldId ||
+                    previous?.packageName != attribute?.packageName ||
+                    previous?.inputType != attribute?.inputType
+            if (fieldChanged) {
+                discardVoice(R.string.status_voice_discarded)
+            }
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        keyboardVisible = true
+        editorInfo = info
         keyboard?.onStartInput(info)
-        if (!busy) {
+        if (!busy && !voiceSessions.isActive) {
             keyboard?.setStatus(getString(R.string.status_ready), isError = false)
+            keyboard?.setVoicePhase(VoicePhase.IDLE, null)
         }
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        keyboardVisible = false
+        if (voiceSessions.isActive) {
+            discardVoice(R.string.status_voice_discarded)
+        }
+        super.onFinishInputView(finishingInput)
     }
 
     override fun onUpdateSelection(
@@ -93,12 +130,19 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         )
         if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
             keyboard?.onSelectionUpdated()
+            if (voiceSessions.isActive) {
+                val session = voiceSessions.currentSession
+                val anchor = session?.anchor
+                val matches = anchor?.matches(editorInfo, getCurrentInputConnection()) == true
+                if (!matches) {
+                    discardVoice(R.string.status_voice_discarded)
+                }
+            }
         }
     }
 
     override fun onDestroy() {
-        voiceJob?.cancel()
-        recorder?.stop()
+        cancelVoiceInternal(showStatus = false)
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -125,17 +169,35 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         }
     }
 
-    override fun onVoiceToggle() {
-        if (listening) {
+    override fun onVoiceToggle(mode: VoiceMode) {
+        val session = voiceSessions.currentSession
+        if (voiceSessions.isActive && session?.mode == mode &&
+            voiceSessions.currentPhase == VoicePhase.LISTENING
+        ) {
             stopListeningAndProcess()
-        } else {
-            startListening()
+            return
         }
+        if (voiceSessions.isActive) {
+            // Switching modes or tapping the other chip cancels the in-flight session.
+            discardVoice(R.string.status_voice_cancelled)
+        }
+        startListening(mode)
     }
 
-    private fun startListening() {
+    override fun onVoiceCancel() {
+        discardVoice(R.string.status_voice_cancelled)
+    }
+
+    private fun startListening(mode: VoiceMode) {
         if (busy) return
         val kb = keyboard ?: return
+        val info = editorInfo ?: currentInputEditorInfo
+
+        if (VoiceEditorAnchor.isPasswordField(info)) {
+            kb.setStatus(getString(R.string.error_password_field), isError = true)
+            return
+        }
+
         val localSettings = settings
         val localSpeech = speechClient
         val localOpenAi = openAiClient
@@ -166,37 +228,108 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
             return
         }
 
-        listening = true
+        val ic = getCurrentInputConnection()
+        val anchor = VoiceEditorAnchor.capture(info, ic)
+        if (anchor == null) {
+            kb.setStatus(getString(R.string.action_failed), isError = true)
+            return
+        }
+
+        val session = voiceSessions.start(mode, anchor)
         busy = true
         kb.setBusy(true)
-        kb.setListening(true)
-        kb.setStatus(getString(R.string.status_listening), isError = false)
+        kb.setVoicePhase(VoicePhase.LISTENING, mode)
+        kb.setStatus(
+            getString(
+                if (mode == VoiceMode.TANGLISH) R.string.status_listening_tanglish
+                else R.string.status_listening_tamil_en
+            ),
+            isError = false
+        )
 
         val activeRecorder = WavAudioRecorder()
         recorder = activeRecorder
 
         voiceJob = serviceScope.launch {
             try {
-                val wav = activeRecorder.recordUntilStopped()
-                listening = false
-                kb.setListening(false)
+                val wav = try {
+                    activeRecorder.recordUntilStopped()
+                } catch (_: RecordingCancelledException) {
+                    if (voiceSessions.isCancelled(session.generation) ||
+                        !voiceSessions.isGenerationCurrent(session.generation)
+                    ) {
+                        return@launch
+                    }
+                    // Stop honored during startup before any samples — leave field untouched.
+                    kb.setStatus(getString(R.string.error_empty_speech), isError = true)
+                    return@launch
+                }
+
+                if (!voiceSessions.isGenerationCurrent(session.generation)) {
+                    return@launch
+                }
+                if (!voiceSessions.markTranscribing(session.generation)) {
+                    return@launch
+                }
+
+                kb.setVoicePhase(VoicePhase.TRANSCRIBING, mode)
                 kb.setStatus(getString(R.string.status_transcribing), isError = false)
 
-                val tamil = withContext(Dispatchers.IO) {
-                    localSpeech.recognizeTamil(speechConfig, wav)
+                val recognized = withContext(Dispatchers.IO) {
+                    localSpeech.recognize(speechConfig, wav, language = "ta-IN")
                 }
 
-                kb.setStatus(getString(R.string.status_translating), isError = false)
-                val english = withContext(Dispatchers.IO) {
-                    localOpenAi.translateTamilToEnglish(localSettings.getOpenAiConfig(), tamil)
+                if (!voiceSessions.isGenerationCurrent(session.generation)) {
+                    return@launch
                 }
 
-                getCurrentInputConnection()?.commitText(english, 1)
+                val result = when (mode) {
+                    VoiceMode.TAMIL_TO_EN -> {
+                        kb.setStatus(getString(R.string.status_translating), isError = false)
+                        withContext(Dispatchers.IO) {
+                            localOpenAi.translateTamilToEnglish(
+                                localSettings.getOpenAiConfig(),
+                                recognized
+                            )
+                        }
+                    }
+                    VoiceMode.TANGLISH -> {
+                        TanglishPipeline.fromRecognition(recognized) { tamilScript ->
+                            localOpenAi.toTanglish(localSettings.getOpenAiConfig(), tamilScript)
+                        }
+                    }
+                }
+
+                if (!TanglishText.isUsableSpeech(result)) {
+                    throw EmptySpeechException()
+                }
+
+                val stillValid = voiceSessions.stillValid(
+                    generation = session.generation,
+                    anchorStillMatches = session.anchor.matches(
+                        editorInfo ?: currentInputEditorInfo,
+                        getCurrentInputConnection()
+                    ),
+                    keyboardVisible = keyboardVisible
+                )
+                if (!stillValid) {
+                    kb.setStatus(getString(R.string.status_voice_discarded), isError = true)
+                    return@launch
+                }
+
+                insertAtAnchor(session.anchor, TanglishText.sanitizeOutput(result))
                 kb.setStatus(getString(R.string.status_done), isError = false)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
+            } catch (_: EmptySpeechException) {
+                kb.setStatus(getString(R.string.error_empty_speech), isError = true)
             } catch (e: AzureApiException) {
-                kb.setStatus(e.message ?: getString(R.string.error_speech_failed), isError = true)
+                val message = when {
+                    e.message?.contains("No speech", ignoreCase = true) == true ->
+                        getString(R.string.error_empty_speech)
+                    else -> e.message ?: getString(R.string.error_speech_failed)
+                }
+                kb.setStatus(message, isError = true)
             } catch (e: Exception) {
                 val message = when {
                     e.message?.contains("No speech", ignoreCase = true) == true ->
@@ -207,18 +340,60 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
                 }
                 kb.setStatus(message, isError = true)
             } finally {
-                listening = false
-                busy = false
-                recorder = null
-                kb.setListening(false)
-                kb.setBusy(false)
+                voiceSessions.complete(session.generation)
+                listeningCleanup()
             }
         }
     }
 
     private fun stopListeningAndProcess() {
         recorder?.stop()
+        val mode = voiceSessions.currentSession?.mode
+        keyboard?.setVoicePhase(VoicePhase.TRANSCRIBING, mode)
         keyboard?.setStatus(getString(R.string.status_transcribing), isError = false)
+    }
+
+    private fun discardVoice(statusRes: Int) {
+        cancelVoiceInternal(showStatus = true, statusRes = statusRes)
+    }
+
+    private fun cancelVoiceInternal(
+        showStatus: Boolean,
+        statusRes: Int = R.string.status_voice_cancelled
+    ) {
+        voiceSessions.cancel()
+        recorder?.stop()
+        voiceJob?.cancel()
+        voiceJob = null
+        recorder = null
+        busy = false
+        val kb = keyboard
+        kb?.setBusy(false)
+        kb?.setVoicePhase(VoicePhase.IDLE, null)
+        if (showStatus) {
+            val asError = statusRes == R.string.status_voice_discarded
+            kb?.setStatus(getString(statusRes), isError = asError)
+        }
+    }
+
+    private fun listeningCleanup() {
+        busy = false
+        recorder = null
+        voiceJob = null
+        val kb = keyboard
+        kb?.setBusy(false)
+        kb?.setVoicePhase(VoicePhase.IDLE, null)
+    }
+
+    /**
+     * Inserts [text] at the captured cursor/selection only when the anchor still matches.
+     */
+    private fun insertAtAnchor(anchor: VoiceEditorAnchor, text: String) {
+        val ic = getCurrentInputConnection() ?: return
+        val info = editorInfo ?: currentInputEditorInfo
+        if (!anchor.matches(info, ic)) return
+        // commitText replaces an active selection, otherwise inserts at the cursor.
+        ic.commitText(text, 1)
     }
 
     private fun runTextTransform(
@@ -226,7 +401,7 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         workingMessage: Int,
         transform: suspend (com.azureaikeyboard.data.AzureOpenAiConfig, String) -> String
     ) {
-        if (busy) return
+        if (busy || voiceSessions.isActive) return
         val kb = keyboard ?: return
         val localSettings = settings ?: run {
             kb.setStatus(getString(R.string.action_failed), isError = true)
