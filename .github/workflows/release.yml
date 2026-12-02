@@ -1,9 +1,9 @@
 name: Build and Release APK
 
+# Manual / tag only — normal main pushes do not publish a release.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
     tags:
       - 'v*'
 
@@ -38,25 +38,30 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.0
-          name: PesuKeys v1.6.0
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: PesuKeys ${{ steps.tag.outputs.name }}
           generate_release_notes: false
           body: |
-            ## What's new in v1.6.0
-            - **Multi-provider AI** — LLM and speech are no longer Azure-only
-            - **LLM:** Azure OpenAI, OpenAI, Anthropic, Google Gemini, OpenRouter
-            - **Speech:** Azure Speech or OpenAI Whisper (pick independently)
-            - AI settings shows credentials for the selected providers only
-            - Existing Azure setups keep working unchanged
-
             ## Install
             1. Uninstall any older build if needed
             2. Download **`app-debug.apk`** below and install
             3. Open PesuKeys → allow microphone → Enable keyboard → Choose input method
             4. AI settings → pick LLM + speech providers → enter keys → **Test AI config**
+
+            **LLM:** Azure OpenAI, OpenAI, Anthropic, Gemini, OpenRouter  
+            **Speech:** Azure Speech, OpenAI Whisper
           files: app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
         env:
