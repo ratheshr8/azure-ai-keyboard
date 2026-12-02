@@ -75,6 +75,27 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         }
     }
 
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(
+            oldSelStart,
+            oldSelEnd,
+            newSelStart,
+            newSelEnd,
+            candidatesStart,
+            candidatesEnd
+        )
+        if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
+            keyboard?.onSelectionUpdated()
+        }
+    }
+
     override fun onDestroy() {
         voiceJob?.cancel()
         recorder?.stop()

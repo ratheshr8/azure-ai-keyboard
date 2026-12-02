@@ -10,7 +10,6 @@ import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
-import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -55,13 +54,23 @@ class KeyboardController(
     private val keyPreview = KeyPreviewPopup(context)
     private val boundKeys = mutableListOf<BoundKey>()
 
+    private var editorInfo: EditorInfo? = null
+
     private var shiftOn = false
     private var shiftLocked = false
+    /** Caps requested by the editor at the cursor (sentences/words/characters). */
+    private var autoCaps = false
+    /** User turned Shift off while the editor still wants caps. */
+    private var forceLowercase = false
     private var symbolsMode = false
-    private var capsAfterSentence = true
 
     private val lettersActive: Boolean
-        get() = shiftOn || shiftLocked || capsAfterSentence
+        get() = when {
+            shiftLocked -> true
+            forceLowercase -> false
+            shiftOn -> true
+            else -> autoCaps
+        }
 
     init {
         binding.btnFixGrammar.setOnClickListener {
@@ -150,12 +159,23 @@ class KeyboardController(
     }
 
     fun onStartInput(info: EditorInfo?) {
-        capsAfterSentence = true
+        editorInfo = info
         if (!shiftLocked) {
-            shiftOn = true
+            shiftOn = false
+            forceLowercase = false
         }
-        // Same letter/symbol layout — only refresh case and shift styling.
-        refreshKeyAppearance()
+        updateCapsFromEditor(refresh = true)
+    }
+
+    /** Cursor or selection moved — re-derive automatic capitalization. */
+    fun onSelectionUpdated() {
+        if (shiftLocked || forceLowercase || shiftOn) {
+            // Manual shift state still wins until the next character commit.
+            // Still refresh autoCaps so we are ready after override clears.
+            autoCaps = InputEditing.cursorWantsCaps(callbacks.inputConnection(), editorInfo)
+            return
+        }
+        updateCapsFromEditor(refresh = true)
     }
 
     /**
@@ -193,21 +213,22 @@ class KeyboardController(
         }
     }
 
-    private fun setShiftState(
-        shiftOn: Boolean = this.shiftOn,
-        shiftLocked: Boolean = this.shiftLocked,
-        capsAfterSentence: Boolean = this.capsAfterSentence
-    ) {
-        val appearanceChanged =
-            this.shiftOn != shiftOn ||
-                this.shiftLocked != shiftLocked ||
-                this.capsAfterSentence != capsAfterSentence
-        this.shiftOn = shiftOn
-        this.shiftLocked = shiftLocked
-        this.capsAfterSentence = capsAfterSentence
+    private fun updateCapsFromEditor(refresh: Boolean) {
+        val wants = InputEditing.cursorWantsCaps(callbacks.inputConnection(), editorInfo)
+        val appearanceChanged = autoCaps != wants ||
+            (refresh && !shiftLocked && !forceLowercase && !shiftOn)
+        autoCaps = wants
         if (appearanceChanged) {
             refreshKeyAppearance()
         }
+    }
+
+    private fun afterTextChanged() {
+        if (!shiftLocked) {
+            shiftOn = false
+            forceLowercase = false
+        }
+        updateCapsFromEditor(refresh = true)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -257,8 +278,7 @@ class KeyboardController(
         }
         if (spec.type == KeyType.SHIFT) {
             key.setOnLongClickListener {
-                val locked = !shiftLocked
-                setShiftState(shiftOn = locked, shiftLocked = locked)
+                toggleCapsLock()
                 true
             }
         }
@@ -273,13 +293,13 @@ class KeyboardController(
             key.text = label
         }
 
-        val shiftKeyActive = spec.type == KeyType.SHIFT && (shiftOn || shiftLocked)
+        val shiftKeyActive = spec.type == KeyType.SHIFT &&
+            (shiftLocked || (!forceLowercase && (shiftOn || autoCaps)))
         val background = when {
             shiftKeyActive -> R.drawable.bg_key_shift_active
             spec.special -> R.drawable.bg_key_special
             else -> R.drawable.bg_key
         }
-        // setBackgroundResource reallocates state; skip when unchanged.
         if (key.getTag(BG_TAG) as? Int != background) {
             key.setBackgroundResource(background)
             key.setTag(BG_TAG, background)
@@ -318,6 +338,38 @@ class KeyboardController(
         }
     }
 
+    private fun toggleCapsLock() {
+        val locked = !shiftLocked
+        shiftLocked = locked
+        shiftOn = locked
+        forceLowercase = false
+        if (!locked) {
+            updateCapsFromEditor(refresh = true)
+        } else {
+            refreshKeyAppearance()
+        }
+    }
+
+    private fun toggleShift() {
+        if (shiftLocked) {
+            shiftLocked = false
+            shiftOn = false
+            forceLowercase = false
+            updateCapsFromEditor(refresh = true)
+            return
+        }
+        if (lettersActive) {
+            // Turn off for the next character even if the editor wants caps.
+            shiftOn = false
+            forceLowercase = true
+            refreshKeyAppearance()
+        } else {
+            shiftOn = true
+            forceLowercase = false
+            refreshKeyAppearance()
+        }
+    }
+
     private fun onKey(spec: KeySpec) {
         val ic = callbacks.inputConnection()
         try {
@@ -330,39 +382,20 @@ class KeyboardController(
                     } else {
                         raw
                     }
-                    // Commit first so typing latency is not blocked by UI refresh.
                     ic.commitText(text, 1)
-                    val nextCaps = text == "." || text == "!" || text == "?"
-                    val nextShiftOn = if (shiftLocked) shiftOn else false
-                    setShiftState(
-                        shiftOn = nextShiftOn,
-                        shiftLocked = shiftLocked,
-                        capsAfterSentence = nextCaps
-                    )
+                    afterTextChanged()
                 }
                 KeyType.SPACE -> {
                     ic?.commitText(" ", 1)
-                    if (capsAfterSentence && !shiftLocked) {
-                        setShiftState(shiftOn = true, capsAfterSentence = capsAfterSentence)
-                    }
+                    afterTextChanged()
                 }
-                KeyType.DELETE -> ic?.deleteSurroundingText(1, 0)
+                KeyType.DELETE -> deleteBackward()
                 KeyType.ENTER -> {
                     if (ic == null) return
-                    val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
-                    val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
-                    val sent = ic.sendKeyEvent(down) && ic.sendKeyEvent(up)
-                    if (!sent) {
-                        ic.commitText("\n", 1)
-                    }
+                    InputEditing.performEnter(ic, editorInfo)
+                    afterTextChanged()
                 }
-                KeyType.SHIFT -> {
-                    if (shiftLocked) {
-                        setShiftState(shiftOn = false, shiftLocked = false)
-                    } else {
-                        setShiftState(shiftOn = !shiftOn)
-                    }
-                }
+                KeyType.SHIFT -> toggleShift()
                 KeyType.SYMBOLS -> {
                     symbolsMode = true
                     rebuildLayout()
@@ -377,6 +410,12 @@ class KeyboardController(
         } catch (_: Throwable) {
             // Never let a single keypress crash the IME process.
         }
+    }
+
+    private fun deleteBackward() {
+        val ic = callbacks.inputConnection() ?: return
+        InputEditing.deleteBackward(ic)
+        afterTextChanged()
     }
 
     private inner class PreviewKeyTouchListener(
@@ -420,7 +459,6 @@ class KeyboardController(
     }
 
     companion object {
-        // Stable tag key for the last applied background resource id.
         private val BG_TAG = R.id.keyboardRoot
     }
 
@@ -430,7 +468,7 @@ class KeyboardController(
         private val repeatRunnable = object : Runnable {
             override fun run() {
                 if (!repeating) return
-                callbacks.inputConnection()?.deleteSurroundingText(1, 0)
+                deleteBackward()
                 handler.postDelayed(this, 50L)
             }
         }
@@ -440,7 +478,7 @@ class KeyboardController(
                 MotionEvent.ACTION_DOWN -> {
                     repeating = true
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    callbacks.inputConnection()?.deleteSurroundingText(1, 0)
+                    deleteBackward()
                     handler.postDelayed(repeatRunnable, 400L)
                     return true
                 }
