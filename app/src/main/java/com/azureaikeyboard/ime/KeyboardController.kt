@@ -9,6 +9,7 @@ import android.os.Looper
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -46,6 +47,8 @@ class KeyboardController(
 
     val view: View get() = binding.root
 
+    private val keyPreview = KeyPreviewPopup(context)
+
     private var shiftOn = false
     private var shiftLocked = false
     private var symbolsMode = false
@@ -62,11 +65,18 @@ class KeyboardController(
             runCatching { callbacks.onVoiceToggle() }
         }
         binding.btnSettings.setOnClickListener { openSettings() }
+        binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                keyPreview.dismiss()
+            }
+        })
         renderKeys()
         setStatus(context.getString(R.string.status_ready), isError = false)
     }
 
     private fun openSettings() {
+        keyPreview.dismiss()
         try {
             val intent = Intent(context, SettingsActivity::class.java).apply {
                 addFlags(
@@ -87,6 +97,7 @@ class KeyboardController(
     }
 
     private fun showInputMethodPicker() {
+        keyPreview.dismiss()
         try {
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showInputMethodPicker()
@@ -138,6 +149,7 @@ class KeyboardController(
     }
 
     private fun renderKeys() {
+        keyPreview.dismiss()
         val rows = if (symbolsMode) KeyDefinitions.symbols else KeyDefinitions.letters
         val containers = listOf(
             binding.row1,
@@ -217,7 +229,13 @@ class KeyboardController(
 
         when (spec.type) {
             KeyType.DELETE -> key.setOnTouchListener(RepeatDeleteListener())
-            else -> key.setOnClickListener { onKey(spec) }
+            KeyType.CHARACTER, KeyType.PERIOD -> {
+                key.setOnTouchListener(PreviewKeyTouchListener(spec, label))
+            }
+            else -> key.setOnClickListener {
+                key.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onKey(spec)
+            }
         }
         if (spec.type == KeyType.SHIFT) {
             key.setOnLongClickListener {
@@ -228,6 +246,21 @@ class KeyboardController(
             }
         }
         return key
+    }
+
+    private fun previewLabelFor(spec: KeySpec, visibleLabel: String): String {
+        return when (spec.type) {
+            KeyType.PERIOD -> "."
+            KeyType.CHARACTER -> {
+                val raw = spec.output
+                if (!symbolsMode && raw.length == 1 && raw[0].isLetter()) {
+                    if (shiftOn || shiftLocked || capsAfterSentence) raw.uppercase() else raw.lowercase()
+                } else {
+                    visibleLabel
+                }
+            }
+            else -> visibleLabel
+        }
     }
 
     private fun onKey(spec: KeySpec) {
@@ -295,6 +328,48 @@ class KeyboardController(
         }
     }
 
+    private inner class PreviewKeyTouchListener(
+        private val spec: KeySpec,
+        private val visibleLabel: String
+    ) : View.OnTouchListener {
+        override fun onTouch(v: View, event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    keyPreview.show(v, previewLabelFor(spec, visibleLabel))
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    // Keep preview while finger stays roughly on the key.
+                    val inside = event.x >= 0 && event.x <= v.width &&
+                        event.y >= 0 && event.y <= v.height
+                    if (!inside) {
+                        keyPreview.dismiss()
+                        v.isPressed = false
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val inside = event.x >= 0 && event.x <= v.width &&
+                        event.y >= 0 && event.y <= v.height
+                    keyPreview.dismiss()
+                    v.isPressed = false
+                    if (inside) {
+                        onKey(spec)
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    keyPreview.dismiss()
+                    v.isPressed = false
+                    return true
+                }
+            }
+            return false
+        }
+    }
+
     private inner class RepeatDeleteListener : View.OnTouchListener {
         private var repeating = false
         private val handler = Handler(Looper.getMainLooper())
@@ -310,6 +385,7 @@ class KeyboardController(
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     repeating = true
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     callbacks.inputConnection()?.deleteSurroundingText(1, 0)
                     handler.postDelayed(repeatRunnable, 400L)
                     return true

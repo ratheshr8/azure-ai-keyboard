@@ -8,15 +8,18 @@
     <color name="accent_soft">#CCFBF1</color>
     <color name="accent_pressed">#0D9488</color>
 
-    <!-- Gboard-like dark keyboard -->
-    <color name="keyboard_bg">#000000</color>
-    <color name="key_bg">#2C2C2E</color>
-    <color name="key_bg_special">#1C1C1E</color>
-    <color name="key_bg_pressed">#3A3A3C</color>
+    <!-- Samsung-inspired dark keyboard -->
+    <color name="keyboard_bg">#1E1E1E</color>
+    <color name="key_bg">#3A3A3C</color>
+    <color name="key_bg_special">#2C2C2E</color>
+    <color name="key_bg_pressed">#4A4A4C</color>
     <color name="key_text">#FFFFFF</color>
-    <color name="key_text_muted">#AEAEB2</color>
+    <color name="key_text_muted">#C7C7CC</color>
     <color name="key_shift_active">#0A84FF</color>
-    <color name="ai_chip_bg">#1C1C1E</color>
+    <color name="key_popup_bg">#F2F2F7</color>
+    <color name="key_popup_stroke">#D1D1D6</color>
+    <color name="key_popup_text">#1C1C1E</color>
+    <color name="ai_chip_bg">#2C2C2E</color>
     <color name="ai_chip_text">#64D2FF</color>
     <color name="status_muted">#8E8E93</color>
 
