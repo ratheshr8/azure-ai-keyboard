@@ -38,6 +38,11 @@ class KeyboardController(
         fun isBusy(): Boolean
     }
 
+    private data class BoundKey(
+        val spec: KeySpec,
+        val view: TextView
+    )
+
     // IME service context is not themed; wrap so layout inflation never crashes on attrs.
     private val context: Context =
         ContextThemeWrapper(baseContext, R.style.Theme_AzureAiKeyboard_Keyboard)
@@ -48,11 +53,15 @@ class KeyboardController(
     val view: View get() = binding.root
 
     private val keyPreview = KeyPreviewPopup(context)
+    private val boundKeys = mutableListOf<BoundKey>()
 
     private var shiftOn = false
     private var shiftLocked = false
     private var symbolsMode = false
     private var capsAfterSentence = true
+
+    private val lettersActive: Boolean
+        get() = shiftOn || shiftLocked || capsAfterSentence
 
     init {
         binding.btnFixGrammar.setOnClickListener {
@@ -71,7 +80,7 @@ class KeyboardController(
                 keyPreview.dismiss()
             }
         })
-        renderKeys()
+        rebuildLayout()
         setStatus(context.getString(R.string.status_ready), isError = false)
     }
 
@@ -144,12 +153,17 @@ class KeyboardController(
         capsAfterSentence = true
         if (!shiftLocked) {
             shiftOn = true
-            renderKeys()
         }
+        // Same letter/symbol layout — only refresh case and shift styling.
+        refreshKeyAppearance()
     }
 
-    private fun renderKeys() {
+    /**
+     * Full recreate of key views. Only for layout changes (letters ↔ symbols).
+     */
+    private fun rebuildLayout() {
         keyPreview.dismiss()
+        boundKeys.clear()
         val rows = if (symbolsMode) KeyDefinitions.symbols else KeyDefinitions.letters
         val containers = listOf(
             binding.row1,
@@ -169,6 +183,33 @@ class KeyboardController(
         }
     }
 
+    /**
+     * In-place update of labels and shift styling. Keeps views attached so an
+     * in-progress second touch is not cancelled by removeAllViews().
+     */
+    private fun refreshKeyAppearance() {
+        for (bound in boundKeys) {
+            applyKeyAppearance(bound.view, bound.spec)
+        }
+    }
+
+    private fun setShiftState(
+        shiftOn: Boolean = this.shiftOn,
+        shiftLocked: Boolean = this.shiftLocked,
+        capsAfterSentence: Boolean = this.capsAfterSentence
+    ) {
+        val appearanceChanged =
+            this.shiftOn != shiftOn ||
+                this.shiftLocked != shiftLocked ||
+                this.capsAfterSentence != capsAfterSentence
+        this.shiftOn = shiftOn
+        this.shiftLocked = shiftLocked
+        this.capsAfterSentence = capsAfterSentence
+        if (appearanceChanged) {
+            refreshKeyAppearance()
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun createKeyView(spec: KeySpec): View {
         if (spec.type == KeyType.SPACER) {
@@ -184,21 +225,7 @@ class KeyboardController(
         }
 
         val key = TextView(context)
-        val shiftActive = shiftOn || shiftLocked || capsAfterSentence
-        val label = when {
-            spec.type == KeyType.CHARACTER && !symbolsMode -> {
-                if (shiftActive) spec.label.uppercase() else spec.label.lowercase()
-            }
-            else -> spec.label
-        }
-        key.text = label
         key.gravity = Gravity.CENTER
-        key.setTextColor(
-            ContextCompat.getColor(
-                context,
-                if (spec.type == KeyType.SPACE) R.color.key_text_muted else R.color.key_text
-            )
-        )
         key.setTextSize(
             TypedValue.COMPLEX_UNIT_SP,
             when (spec.type) {
@@ -210,27 +237,18 @@ class KeyboardController(
         )
         key.typeface = if (spec.type == KeyType.SPACE) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
 
-        val background = when {
-            spec.type == KeyType.SHIFT && (shiftOn || shiftLocked) -> R.drawable.bg_key_shift_active
-            spec.special -> R.drawable.bg_key_special
-            else -> R.drawable.bg_key
-        }
-        key.setBackgroundResource(background)
-
-        if (spec.type == KeyType.SHIFT && (shiftOn || shiftLocked)) {
-            key.setTextColor(ContextCompat.getColor(context, R.color.key_shift_active))
-        }
-
         val height = context.resources.getDimensionPixelSize(R.dimen.key_height)
         val margin = context.resources.getDimensionPixelSize(R.dimen.key_margin)
         val params = LinearLayout.LayoutParams(0, height, spec.weight)
         params.setMargins(margin, margin, margin, margin)
         key.layoutParams = params
 
+        applyKeyAppearance(key, spec)
+
         when (spec.type) {
             KeyType.DELETE -> key.setOnTouchListener(RepeatDeleteListener())
             KeyType.CHARACTER, KeyType.PERIOD -> {
-                key.setOnTouchListener(PreviewKeyTouchListener(spec, label))
+                key.setOnTouchListener(PreviewKeyTouchListener(spec))
             }
             else -> key.setOnClickListener {
                 key.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -239,27 +257,64 @@ class KeyboardController(
         }
         if (spec.type == KeyType.SHIFT) {
             key.setOnLongClickListener {
-                shiftLocked = !shiftLocked
-                shiftOn = shiftLocked
-                renderKeys()
+                val locked = !shiftLocked
+                setShiftState(shiftOn = locked, shiftLocked = locked)
                 true
             }
         }
+
+        boundKeys += BoundKey(spec, key)
         return key
     }
 
-    private fun previewLabelFor(spec: KeySpec, visibleLabel: String): String {
+    private fun applyKeyAppearance(key: TextView, spec: KeySpec) {
+        val label = displayLabel(spec)
+        if (key.text?.toString() != label) {
+            key.text = label
+        }
+
+        val shiftKeyActive = spec.type == KeyType.SHIFT && (shiftOn || shiftLocked)
+        val background = when {
+            shiftKeyActive -> R.drawable.bg_key_shift_active
+            spec.special -> R.drawable.bg_key_special
+            else -> R.drawable.bg_key
+        }
+        // setBackgroundResource reallocates state; skip when unchanged.
+        if (key.getTag(BG_TAG) as? Int != background) {
+            key.setBackgroundResource(background)
+            key.setTag(BG_TAG, background)
+        }
+
+        val textColor = when {
+            shiftKeyActive -> R.color.key_shift_active
+            spec.type == KeyType.SPACE -> R.color.key_text_muted
+            else -> R.color.key_text
+        }
+        key.setTextColor(ContextCompat.getColor(context, textColor))
+    }
+
+    private fun displayLabel(spec: KeySpec): String {
+        return when {
+            spec.type == KeyType.CHARACTER && !symbolsMode &&
+                spec.label.length == 1 && spec.label[0].isLetter() -> {
+                if (lettersActive) spec.label.uppercase() else spec.label.lowercase()
+            }
+            else -> spec.label
+        }
+    }
+
+    private fun previewLabelFor(spec: KeySpec): String {
         return when (spec.type) {
             KeyType.PERIOD -> "."
             KeyType.CHARACTER -> {
                 val raw = spec.output
                 if (!symbolsMode && raw.length == 1 && raw[0].isLetter()) {
-                    if (shiftOn || shiftLocked || capsAfterSentence) raw.uppercase() else raw.lowercase()
+                    if (lettersActive) raw.uppercase() else raw.lowercase()
                 } else {
-                    visibleLabel
+                    displayLabel(spec)
                 }
             }
-            else -> visibleLabel
+            else -> displayLabel(spec)
         }
     }
 
@@ -271,26 +326,24 @@ class KeyboardController(
                     if (ic == null) return
                     val raw = if (spec.type == KeyType.PERIOD) "." else spec.output
                     val text = if (!symbolsMode && raw.length == 1 && raw[0].isLetter()) {
-                        if (shiftOn || shiftLocked || capsAfterSentence) {
-                            raw.uppercase()
-                        } else {
-                            raw.lowercase()
-                        }
+                        if (lettersActive) raw.uppercase() else raw.lowercase()
                     } else {
                         raw
                     }
+                    // Commit first so typing latency is not blocked by UI refresh.
                     ic.commitText(text, 1)
-                    capsAfterSentence = text == "." || text == "!" || text == "?"
-                    if (!shiftLocked) {
-                        shiftOn = false
-                    }
-                    renderKeys()
+                    val nextCaps = text == "." || text == "!" || text == "?"
+                    val nextShiftOn = if (shiftLocked) shiftOn else false
+                    setShiftState(
+                        shiftOn = nextShiftOn,
+                        shiftLocked = shiftLocked,
+                        capsAfterSentence = nextCaps
+                    )
                 }
                 KeyType.SPACE -> {
                     ic?.commitText(" ", 1)
                     if (capsAfterSentence && !shiftLocked) {
-                        shiftOn = true
-                        renderKeys()
+                        setShiftState(shiftOn = true, capsAfterSentence = capsAfterSentence)
                     }
                 }
                 KeyType.DELETE -> ic?.deleteSurroundingText(1, 0)
@@ -305,20 +358,18 @@ class KeyboardController(
                 }
                 KeyType.SHIFT -> {
                     if (shiftLocked) {
-                        shiftLocked = false
-                        shiftOn = false
+                        setShiftState(shiftOn = false, shiftLocked = false)
                     } else {
-                        shiftOn = !shiftOn
+                        setShiftState(shiftOn = !shiftOn)
                     }
-                    renderKeys()
                 }
                 KeyType.SYMBOLS -> {
                     symbolsMode = true
-                    renderKeys()
+                    rebuildLayout()
                 }
                 KeyType.ABC -> {
                     symbolsMode = false
-                    renderKeys()
+                    rebuildLayout()
                 }
                 KeyType.GLOBE -> showInputMethodPicker()
                 KeyType.SPACER -> Unit
@@ -329,19 +380,17 @@ class KeyboardController(
     }
 
     private inner class PreviewKeyTouchListener(
-        private val spec: KeySpec,
-        private val visibleLabel: String
+        private val spec: KeySpec
     ) : View.OnTouchListener {
         override fun onTouch(v: View, event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    keyPreview.show(v, previewLabelFor(spec, visibleLabel))
+                    keyPreview.show(v, previewLabelFor(spec))
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    // Keep preview while finger stays roughly on the key.
                     val inside = event.x >= 0 && event.x <= v.width &&
                         event.y >= 0 && event.y <= v.height
                     if (!inside) {
@@ -368,6 +417,11 @@ class KeyboardController(
             }
             return false
         }
+    }
+
+    companion object {
+        // Stable tag key for the last applied background resource id.
+        private val BG_TAG = R.id.keyboardRoot
     }
 
     private inner class RepeatDeleteListener : View.OnTouchListener {
