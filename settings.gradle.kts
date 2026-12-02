@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AzureAiKeyboard"
+rootProject.name = "PesuKeys"
 include(":app")
