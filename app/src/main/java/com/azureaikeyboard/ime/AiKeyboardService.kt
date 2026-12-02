@@ -13,10 +13,11 @@ import android.view.inputmethod.InputConnection
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.azureaikeyboard.R
-import com.azureaikeyboard.azure.AzureApiException
-import com.azureaikeyboard.azure.AzureOpenAiClient
-import com.azureaikeyboard.azure.AzureSpeechClient
+import com.azureaikeyboard.data.ProviderSettings
 import com.azureaikeyboard.data.SecureSettings
+import com.azureaikeyboard.provider.LlmGateway
+import com.azureaikeyboard.provider.ProviderException
+import com.azureaikeyboard.provider.SpeechGateway
 import com.azureaikeyboard.ui.SetupActivity
 import com.azureaikeyboard.voice.EmptySpeechException
 import com.azureaikeyboard.voice.RecordingCancelledException
@@ -40,8 +41,8 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var settings: SecureSettings? = null
-    private var openAiClient: AzureOpenAiClient? = null
-    private var speechClient: AzureSpeechClient? = null
+    private var llmGateway: LlmGateway? = null
+    private var speechGateway: SpeechGateway? = null
     private var keyboard: KeyboardController? = null
 
     private var busy = false
@@ -56,8 +57,8 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         super.onCreate()
         try {
             settings = SecureSettings(applicationContext)
-            openAiClient = AzureOpenAiClient()
-            speechClient = AzureSpeechClient()
+            llmGateway = LlmGateway()
+            speechGateway = SpeechGateway()
         } catch (t: Throwable) {
             Log.e(TAG, "IME onCreate failed", t)
         }
@@ -155,8 +156,8 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         runTextTransform(
             missingConfigMessage = R.string.error_missing_openai,
             workingMessage = R.string.status_working
-        ) { config, text ->
-            requireNotNull(openAiClient).fixGrammar(config, text)
+        ) { cfg, text ->
+            requireNotNull(llmGateway).fixGrammar(cfg, text)
         }
     }
 
@@ -164,8 +165,8 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         runTextTransform(
             missingConfigMessage = R.string.error_missing_openai,
             workingMessage = R.string.status_working
-        ) { config, text ->
-            requireNotNull(openAiClient).formSentence(config, text)
+        ) { cfg, text ->
+            requireNotNull(llmGateway).formSentence(cfg, text)
         }
     }
 
@@ -203,19 +204,19 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         }
 
         val localSettings = settings
-        val localSpeech = speechClient
-        val localOpenAi = openAiClient
-        if (localSettings == null || localSpeech == null || localOpenAi == null) {
+        val localSpeech = speechGateway
+        val localLlm = llmGateway
+        if (localSettings == null || localSpeech == null || localLlm == null) {
             kb.setStatus(getString(R.string.action_failed), isError = true)
             return
         }
 
-        val speechConfig = localSettings.getSpeechConfig()
-        if (!speechConfig.isConfigured) {
+        val cfg = localSettings.getProviderSettings()
+        if (!cfg.speechConfigured()) {
             kb.setStatus(getString(R.string.error_missing_speech), isError = true)
             return
         }
-        if (!localSettings.getOpenAiConfig().isConfigured) {
+        if (!cfg.llmConfigured()) {
             kb.setStatus(getString(R.string.error_missing_openai), isError = true)
             return
         }
@@ -281,7 +282,7 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
                 kb.setStatus(getString(R.string.status_transcribing), isError = false)
 
                 val recognized = withContext(Dispatchers.IO) {
-                    localSpeech.recognize(speechConfig, wav, language = "ta-IN")
+                    localSpeech.recognize(cfg, wav, language = "ta-IN")
                 }
 
                 if (!voiceSessions.isGenerationCurrent(session.generation)) {
@@ -292,15 +293,12 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
                     VoiceMode.TAMIL_TO_EN -> {
                         kb.setStatus(getString(R.string.status_translating), isError = false)
                         withContext(Dispatchers.IO) {
-                            localOpenAi.translateTamilToEnglish(
-                                localSettings.getOpenAiConfig(),
-                                recognized
-                            )
+                            localLlm.translateTamilToEnglish(cfg, recognized)
                         }
                     }
                     VoiceMode.TANGLISH -> {
                         TanglishPipeline.fromRecognition(recognized) { tamilScript ->
-                            localOpenAi.toTanglish(localSettings.getOpenAiConfig(), tamilScript)
+                            localLlm.toTanglish(cfg, tamilScript)
                         }
                     }
                 }
@@ -331,7 +329,7 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
                 if (voiceJob === myJob) {
                     kb.setStatus(getString(R.string.error_empty_speech), isError = true)
                 }
-            } catch (e: AzureApiException) {
+            } catch (e: ProviderException) {
                 if (voiceJob === myJob) {
                     val message = when {
                         e.message?.contains("No speech", ignoreCase = true) == true ->
@@ -414,7 +412,7 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
     private fun runTextTransform(
         missingConfigMessage: Int,
         workingMessage: Int,
-        transform: suspend (com.azureaikeyboard.data.AzureOpenAiConfig, String) -> String
+        transform: suspend (ProviderSettings, String) -> String
     ) {
         if (busy || voiceSessions.isActive) return
         val kb = keyboard ?: return
@@ -422,8 +420,8 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
             kb.setStatus(getString(R.string.action_failed), isError = true)
             return
         }
-        val config = localSettings.getOpenAiConfig()
-        if (!config.isConfigured) {
+        val cfg = localSettings.getProviderSettings()
+        if (!cfg.llmConfigured()) {
             kb.setStatus(getString(missingConfigMessage), isError = true)
             return
         }
@@ -442,11 +440,11 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
             try {
                 val source = target
                 val result = withContext(Dispatchers.IO) {
-                    transform(config, source.text)
+                    transform(cfg, source.text)
                 }
                 replaceTargetText(source, result)
                 kb.setStatus(getString(R.string.status_done), isError = false)
-            } catch (e: AzureApiException) {
+            } catch (e: ProviderException) {
                 kb.setStatus(e.message ?: getString(R.string.error_openai_failed), isError = true)
             } catch (_: Exception) {
                 kb.setStatus(getString(R.string.error_network), isError = true)
