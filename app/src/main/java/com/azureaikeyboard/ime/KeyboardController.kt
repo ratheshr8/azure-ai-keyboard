@@ -47,7 +47,7 @@ class KeyboardController(
 
     // IME service context is not themed; wrap so layout inflation never crashes on attrs.
     private val context: Context =
-        ContextThemeWrapper(baseContext, R.style.Theme_AzureAiKeyboard_Keyboard)
+        ContextThemeWrapper(baseContext, R.style.Theme_PesuKeys_Keyboard)
 
     private val binding: KeyboardViewBinding =
         KeyboardViewBinding.inflate(LayoutInflater.from(context))

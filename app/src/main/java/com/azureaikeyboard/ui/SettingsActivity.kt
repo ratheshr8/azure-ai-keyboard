@@ -112,7 +112,7 @@ class SettingsActivity : Activity() {
             setPadding(dp(20), dp(28), dp(20), dp(28))
         }
 
-        root.addView(sectionTitle("Azure AI Settings", 24f, bold = true))
+        root.addView(sectionTitle("PesuKeys Settings", 24f, bold = true))
         root.addView(
             bodyText("Keys stay on this device only. Do not share your APK if keys are saved.")
         )
@@ -137,7 +137,7 @@ class SettingsActivity : Activity() {
         root.addView(inputSpeechKey)
 
         btnTest = Button(this).apply {
-            text = "Test Azure config"
+            text = "Test AI config"
             setOnClickListener { safeAction { testAzureConfig() } }
         }
         btnSave = Button(this).apply {

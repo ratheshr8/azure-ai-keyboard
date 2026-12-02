@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- AppCompat (not MaterialComponents) — avoids OEM Material inflate crashes. -->
-    <style name="Theme.AzureAiKeyboard" parent="Theme.AppCompat.Light.NoActionBar">
+    <style name="Theme.PesuKeys" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
         <item name="colorPrimaryDark">@color/accent</item>
         <item name="colorAccent">@color/accent</item>
@@ -12,7 +12,7 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <style name="Theme.AzureAiKeyboard.Keyboard" parent="Theme.AppCompat.NoActionBar">
+    <style name="Theme.PesuKeys.Keyboard" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/keyboard_bg</item>
         <item name="colorPrimary">@color/key_shift_active</item>
         <item name="colorAccent">@color/key_shift_active</item>
@@ -20,11 +20,16 @@
     </style>
 
     <!-- Plain framework-friendly theme for SettingsActivity. -->
-    <style name="Theme.AzureAiKeyboard.Settings" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.PesuKeys.Settings" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@color/paper</item>
         <item name="android:navigationBarColor">@color/paper</item>
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+
+    <!-- Keep old names as aliases so any leftover references still resolve. -->
+    <style name="Theme.AzureAiKeyboard" parent="Theme.PesuKeys" />
+    <style name="Theme.AzureAiKeyboard.Keyboard" parent="Theme.PesuKeys.Keyboard" />
+    <style name="Theme.AzureAiKeyboard.Settings" parent="Theme.PesuKeys.Settings" />
 </resources>

@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Azure AI Keyboard</string>
-    <string name="ime_name">Azure AI Keyboard</string>
+    <string name="app_name">PesuKeys</string>
+    <string name="ime_name">PesuKeys</string>
     <string name="subtype_english">English</string>
-    <string name="settings_title">Azure AI Settings</string>
+    <string name="settings_title">PesuKeys Settings</string>
 
-    <string name="setup_title">Azure AI Keyboard</string>
-    <string name="setup_subtitle">English typing with Tamil → EN, Tanglish voice, grammar fix, and sentence formation powered by Azure.</string>
+    <string name="setup_title">PesuKeys</string>
+    <string name="setup_subtitle">English typing with Tamil → EN, Tanglish voice, grammar fix, and sentence formation.</string>
     <string name="setup_step1_title">1. Enable the keyboard</string>
-    <string name="setup_step1_body">Open system keyboard settings and turn on Azure AI Keyboard.</string>
+    <string name="setup_step1_body">Open system keyboard settings and turn on PesuKeys.</string>
     <string name="setup_step2_title">2. Select it as input</string>
-    <string name="setup_step2_body">In any text field, switch to Azure AI Keyboard from the input method picker.</string>
-    <string name="setup_step3_title">3. Add your Azure keys</string>
+    <string name="setup_step2_body">In any text field, switch to PesuKeys from the input method picker.</string>
+    <string name="setup_step3_title">3. Add your AI keys</string>
     <string name="setup_step3_body">Enter Azure OpenAI and Azure Speech credentials so AI actions work.</string>
     <string name="setup_attention_note">When enabling the keyboard, Android may show an “Attention” warning about typed text. That is normal — tap OK to continue.</string>
     <string name="btn_enable_keyboard">Enable keyboard</string>
-    <string name="btn_open_settings">Azure settings</string>
+    <string name="btn_open_settings">AI settings</string>
     <string name="btn_choose_keyboard">Choose input method</string>
     <string name="btn_mic_permission">Allow microphone</string>
     <string name="action_failed">Something went wrong. Try again.</string>
@@ -35,6 +35,7 @@
     <string name="status_done">Done</string>
     <string name="status_voice_cancelled">Voice cancelled</string>
     <string name="status_voice_discarded">Editor changed — voice result discarded</string>
+    <string name="status_voice_busy">Finish the current AI action first</string>
     <string name="error_no_text">Nothing to fix — type or select text first</string>
     <string name="error_missing_openai">Add Azure OpenAI settings first</string>
     <string name="error_missing_speech">Add Azure Speech settings first</string>
@@ -54,7 +55,7 @@
     <string name="hint_speech_region">Region (e.g. eastus)</string>
     <string name="hint_speech_key">Speech subscription key</string>
     <string name="btn_save">Save</string>
-    <string name="btn_test_azure">Test Azure config</string>
+    <string name="btn_test_azure">Test AI config</string>
     <string name="settings_saved">Settings saved</string>
     <string name="settings_security_note">Keys stay on this device only. Do not share your APK if keys are saved.</string>
     <string name="test_running">Testing Azure OpenAI and Speech…</string>
