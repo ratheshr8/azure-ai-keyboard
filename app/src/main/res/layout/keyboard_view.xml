@@ -54,17 +54,44 @@
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/btnVoice"
+                    android:id="@+id/btnVoiceTamilEn"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/ai_bar_height"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_ai_chip"
                     android:gravity="center"
                     android:paddingHorizontal="12dp"
-                    android:text="@string/action_voice"
+                    android:text="@string/action_voice_tamil_en"
                     android:textColor="@color/ai_chip_text"
                     android:textSize="12sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnVoiceTanglish"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/ai_bar_height"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_ai_chip"
+                    android:gravity="center"
+                    android:paddingHorizontal="12dp"
+                    android:text="@string/action_voice_tanglish"
+                    android:textColor="@color/ai_chip_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnVoiceCancel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/ai_bar_height"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_key_special"
+                    android:gravity="center"
+                    android:paddingHorizontal="12dp"
+                    android:text="@string/action_voice_cancel"
+                    android:textColor="@color/key_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
         </HorizontalScrollView>
 

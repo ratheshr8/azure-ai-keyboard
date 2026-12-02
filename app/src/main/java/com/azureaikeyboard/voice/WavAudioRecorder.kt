@@ -16,15 +16,16 @@ import kotlin.coroutines.coroutineContext
  */
 class WavAudioRecorder {
 
-    @Volatile
-    private var recording = false
+    private val stopGate = RecordingStopGate()
 
     fun stop() {
-        recording = false
+        stopGate.requestStop()
     }
 
     suspend fun recordUntilStopped(maxDurationMs: Long = 15_000L): ByteArray =
         withContext(Dispatchers.IO) {
+            stopGate.reset()
+
             val sampleRate = SAMPLE_RATE
             val channelConfig = AudioFormat.CHANNEL_IN_MONO
             val audioFormat = AudioFormat.ENCODING_PCM_16BIT
@@ -44,14 +45,23 @@ class WavAudioRecorder {
                 throw IllegalStateException("Failed to initialize microphone")
             }
 
+            // Honor a stop that arrived while AudioRecord was starting up.
+            if (!stopGate.tryBegin()) {
+                recorder.release()
+                throw RecordingCancelledException()
+            }
+
             val pcm = ByteArrayOutputStream()
             val buffer = ByteArray(minBuf)
-            recording = true
             val startedAt = System.currentTimeMillis()
 
             try {
                 recorder.startRecording()
-                while (recording && coroutineContext.isActive) {
+                // Re-check: stop may have arrived between tryBegin and startRecording.
+                if (stopGate.isStopRequested()) {
+                    throw RecordingCancelledException()
+                }
+                while (!stopGate.isStopRequested() && coroutineContext.isActive) {
                     if (System.currentTimeMillis() - startedAt >= maxDurationMs) {
                         break
                     }
@@ -63,11 +73,17 @@ class WavAudioRecorder {
                     }
                 }
             } finally {
-                recording = false
-                runCatching {
-                    recorder.stop()
-                }
+                runCatching { recorder.stop() }
                 recorder.release()
+            }
+
+            if (!coroutineContext.isActive) {
+                throw kotlinx.coroutines.CancellationException("Recording cancelled")
+            }
+
+            // User tapped stop during startup with no samples yet — treat as cancel, not "no speech".
+            if (pcm.size() == 0 && stopGate.isStopRequested()) {
+                throw RecordingCancelledException()
             }
 
             val pcmBytes = pcm.toByteArray()
@@ -108,3 +124,6 @@ class WavAudioRecorder {
         const val SAMPLE_RATE = 16_000
     }
 }
+
+/** Stop was requested before any usable audio was captured. */
+class RecordingCancelledException : Exception("Recording cancelled")
