@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="azure_ai_keyboard_secure.xml" />
+        <exclude domain="sharedpref" path="pesukeys_prefs.xml" />
+        <exclude domain="sharedpref" path="pesukeys_crash.xml" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="sharedpref" path="azure_ai_keyboard_secure.xml" />
+        <exclude domain="sharedpref" path="pesukeys_prefs.xml" />
+        <exclude domain="sharedpref" path="pesukeys_crash.xml" />
     </device-transfer>
 </data-extraction-rules>

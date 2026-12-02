@@ -1,9 +1,10 @@
 name: Build and Release APK
 
-# Manual / tag only — normal main pushes do not publish a release.
+# Temporarily also on main so v1.5.0 can publish; restore to tag/manual after release.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags:
       - 'v*'
 
@@ -44,21 +45,26 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=manual-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+            echo "name=v1.5.0" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
-          name: Azure AI Keyboard ${{ steps.tag.outputs.name }}
+          name: PesuKeys ${{ steps.tag.outputs.name }}
           generate_release_notes: false
           body: |
             ## Install
-            1. Uninstall the old Azure AI Keyboard app
+            1. Uninstall any older build (package id changed to `com.pesukeys.keyboard`)
             2. Download **`app-debug.apk`** below and install
-            3. Open app → allow microphone → Enable keyboard → Choose input method
-            4. Azure settings → enter keys → **Test Azure config**
+            3. Open PesuKeys → allow microphone → Enable keyboard → Choose input method
+            4. AI settings → enter Azure keys → **Test AI config**
+
+            ## What's new in v1.5.0
+            - App renamed to **PesuKeys** (Play-ready application id `com.pesukeys.keyboard`)
+            - Voice session race fix when switching Tanglish / Tamil → EN
+            - Caps refresh after voice insert; clearer busy-state messaging
 
             Endpoint: `https://YOUR-RESOURCE.openai.azure.com`
           files: app/build/outputs/apk/debug/app-debug.apk
