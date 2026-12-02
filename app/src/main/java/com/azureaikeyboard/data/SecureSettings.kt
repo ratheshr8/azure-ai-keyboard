@@ -62,7 +62,7 @@ class SecureSettings(context: Context) {
     }
 
     companion object {
-        private const val PREFS_NAME = "azure_ai_keyboard_prefs"
+        private const val PREFS_NAME = "pesukeys_prefs"
         private const val KEY_ENDPOINT = "openai_endpoint"
         private const val KEY_API_KEY = "openai_api_key"
         private const val KEY_DEPLOYMENT = "openai_deployment"

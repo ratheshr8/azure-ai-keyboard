@@ -4,9 +4,9 @@ import android.content.Context
 import android.util.Log
 
 object CrashReporter {
-    private const val PREFS = "azure_ai_keyboard_crash"
+    private const val PREFS = "pesukeys_crash"
     private const val KEY_LAST = "last_crash"
-    private const val TAG = "AzureAiKeyboard"
+    private const val TAG = "PesuKeys"
 
     fun install(appContext: Context) {
         val previous = Thread.getDefaultUncaughtExceptionHandler()

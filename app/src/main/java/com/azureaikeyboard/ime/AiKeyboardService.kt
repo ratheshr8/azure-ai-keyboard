@@ -71,7 +71,7 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         } catch (t: Throwable) {
             Log.e(TAG, "IME keyboard inflate failed", t)
             TextView(this).apply {
-                text = "Azure AI Keyboard failed to load. Open the app and try again."
+                text = "PesuKeys failed to load. Open the app and try again."
                 gravity = Gravity.CENTER
                 setPadding(32, 48, 32, 48)
             }
@@ -181,6 +181,10 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
             // Switching modes or tapping the other chip cancels the in-flight session.
             discardVoice(R.string.status_voice_cancelled)
         }
+        if (busy && !voiceSessions.isActive) {
+            keyboard?.setStatus(getString(R.string.status_voice_busy), isError = true)
+            return
+        }
         startListening(mode)
     }
 
@@ -251,6 +255,7 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
         recorder = activeRecorder
 
         voiceJob = serviceScope.launch {
+            val myJob = coroutineContext[kotlinx.coroutines.Job]
             try {
                 val wav = try {
                     activeRecorder.recordUntilStopped()
@@ -318,30 +323,40 @@ class AiKeyboardService : InputMethodService(), KeyboardController.Callbacks {
                 }
 
                 insertAtAnchor(session.anchor, TanglishText.sanitizeOutput(result))
+                kb.onSelectionUpdated()
                 kb.setStatus(getString(R.string.status_done), isError = false)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: EmptySpeechException) {
-                kb.setStatus(getString(R.string.error_empty_speech), isError = true)
+                if (voiceJob === myJob) {
+                    kb.setStatus(getString(R.string.error_empty_speech), isError = true)
+                }
             } catch (e: AzureApiException) {
-                val message = when {
-                    e.message?.contains("No speech", ignoreCase = true) == true ->
-                        getString(R.string.error_empty_speech)
-                    else -> e.message ?: getString(R.string.error_speech_failed)
+                if (voiceJob === myJob) {
+                    val message = when {
+                        e.message?.contains("No speech", ignoreCase = true) == true ->
+                            getString(R.string.error_empty_speech)
+                        else -> e.message ?: getString(R.string.error_speech_failed)
+                    }
+                    kb.setStatus(message, isError = true)
                 }
-                kb.setStatus(message, isError = true)
             } catch (e: Exception) {
-                val message = when {
-                    e.message?.contains("No speech", ignoreCase = true) == true ->
-                        getString(R.string.error_empty_speech)
-                    e.message?.contains("microphone", ignoreCase = true) == true ->
-                        getString(R.string.error_mic_permission)
-                    else -> getString(R.string.error_network)
+                if (voiceJob === myJob) {
+                    val message = when {
+                        e.message?.contains("No speech", ignoreCase = true) == true ->
+                            getString(R.string.error_empty_speech)
+                        e.message?.contains("microphone", ignoreCase = true) == true ->
+                            getString(R.string.error_mic_permission)
+                        else -> getString(R.string.error_network)
+                    }
+                    kb.setStatus(message, isError = true)
                 }
-                kb.setStatus(message, isError = true)
             } finally {
-                voiceSessions.complete(session.generation)
-                listeningCleanup()
+                // Do not wipe a newer voice session that replaced this job.
+                if (voiceJob === myJob) {
+                    voiceSessions.complete(session.generation)
+                    listeningCleanup()
+                }
             }
         }
     }
