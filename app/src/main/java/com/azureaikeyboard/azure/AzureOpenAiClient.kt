@@ -15,53 +15,32 @@ class AzureOpenAiClient(
     private val httpClient: OkHttpClient = defaultClient()
 ) {
 
-    suspend fun fixGrammar(config: AzureOpenAiConfig, text: String): String {
-        return chat(
-            config = config,
-            system = PROMPT_GRAMMAR,
-            user = text
-        )
-    }
+    suspend fun fixGrammar(config: AzureOpenAiConfig, text: String): String =
+        chat(config, com.azureaikeyboard.provider.AiPrompts.GRAMMAR, text)
 
-    suspend fun formSentence(config: AzureOpenAiConfig, text: String): String {
-        return chat(
-            config = config,
-            system = PROMPT_FORM_SENTENCE,
-            user = text
-        )
-    }
+    suspend fun formSentence(config: AzureOpenAiConfig, text: String): String =
+        chat(config, com.azureaikeyboard.provider.AiPrompts.FORM_SENTENCE, text)
 
-    suspend fun translateTamilToEnglish(config: AzureOpenAiConfig, tamilText: String): String {
-        return chat(
-            config = config,
-            system = PROMPT_TRANSLATE,
-            user = tamilText
-        )
-    }
+    suspend fun translateTamilToEnglish(config: AzureOpenAiConfig, tamilText: String): String =
+        chat(config, com.azureaikeyboard.provider.AiPrompts.TRANSLATE, tamilText)
 
     /**
      * Converts mixed Tamil/English recognition into conversational Tanglish:
      * Tamil script → everyday Roman Tamil; English words/names stay English.
      * Does not translate meaning or correct grammar.
      */
-    suspend fun toTanglish(config: AzureOpenAiConfig, recognizedText: String): String {
-        return chat(
-            config = config,
-            system = PROMPT_TANGLISH,
-            user = recognizedText
-        )
-    }
+    suspend fun toTanglish(config: AzureOpenAiConfig, recognizedText: String): String =
+        chat(config, com.azureaikeyboard.provider.AiPrompts.TANGLISH, recognizedText)
 
     /** Lightweight connectivity check used by Settings. */
-    suspend fun testConnection(config: AzureOpenAiConfig): String {
-        return chat(
-            config = config,
-            system = "Reply with exactly: OK",
-            user = "ping"
+    suspend fun testConnection(config: AzureOpenAiConfig): String =
+        chat(
+            config,
+            com.azureaikeyboard.provider.AiPrompts.PING_SYSTEM,
+            com.azureaikeyboard.provider.AiPrompts.PING_USER
         )
-    }
 
-    private suspend fun chat(
+    suspend fun chat(
         config: AzureOpenAiConfig,
         system: String,
         user: String
@@ -116,32 +95,6 @@ class AzureOpenAiClient(
 
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-
-        private const val PROMPT_GRAMMAR =
-            "You correct English grammar and spelling. Keep the original meaning and tone. " +
-                "Return only the corrected text with no quotes or explanation."
-
-        private const val PROMPT_FORM_SENTENCE =
-            "Turn the user's rough notes or fragments into one clear, natural English sentence. " +
-                "Keep the meaning. Return only that sentence with no quotes or explanation."
-
-        private const val PROMPT_TRANSLATE =
-            "The user message is Tamil text (possibly from speech recognition). " +
-                "Translate it into fluent natural English. Return only the English translation " +
-                "with no quotes or explanation."
-
-        private const val PROMPT_TANGLISH =
-            "You convert speech-recognition text into conversational Tanglish for typing. " +
-                "Rules: (1) Write any Tamil-script words in everyday Roman Tamil (common spellings OK). " +
-                "(2) Keep English words, names, numbers, slang, and Latin-script tokens exactly as English. " +
-                "(3) Preserve the speaker's wording, tone, word order, and slang — do not translate " +
-                "Tamil meaning into English and do not fix grammar. (4) If the input is already " +
-                "English-only, return it unchanged. (5) Return only the final typed text with no " +
-                "quotes or explanation.\n" +
-                "Examples:\n" +
-                "நாளைக்கு meeting முடிஞ்சதும் call பண்ணு → Naalaikku meeting mudinjadhum call pannu.\n" +
-                "Zoom call முடிஞ்சதும் Priya கிட்ட file அனுப்பு → Zoom call mudinjadhum Priya kitta file anuppu.\n" +
-                "Please send me the file tomorrow → Please send me the file tomorrow."
 
         private fun defaultClient(): OkHttpClient =
             OkHttpClient.Builder()
