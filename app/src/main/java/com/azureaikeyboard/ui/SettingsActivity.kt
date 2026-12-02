@@ -8,20 +8,24 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
-import com.azureaikeyboard.azure.AzureApiException
-import com.azureaikeyboard.azure.AzureOpenAiClient
-import com.azureaikeyboard.azure.AzureSpeechClient
-import com.azureaikeyboard.data.AzureOpenAiConfig
-import com.azureaikeyboard.data.AzureSpeechConfig
 import com.azureaikeyboard.data.CrashReporter
+import com.azureaikeyboard.data.ProviderSettings
 import com.azureaikeyboard.data.SecureSettings
+import com.azureaikeyboard.provider.LlmGateway
+import com.azureaikeyboard.provider.LlmProvider
+import com.azureaikeyboard.provider.ProviderException
+import com.azureaikeyboard.provider.SpeechGateway
+import com.azureaikeyboard.provider.SpeechProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,22 +35,43 @@ import kotlinx.coroutines.withContext
 
 /**
  * Settings screen built with framework widgets only (no ViewBinding / Material).
- * Azure clients are created lazily so a client class-init bug cannot block opening Settings.
+ * Clients are created lazily so a client class-init bug cannot block opening Settings.
  */
 class SettingsActivity : Activity() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var secureSettings: SecureSettings? = null
-    private var openAiClient: AzureOpenAiClient? = null
-    private var speechClient: AzureSpeechClient? = null
+    private var llmGateway: LlmGateway? = null
+    private var speechGateway: SpeechGateway? = null
+
+    private lateinit var llmSpinner: Spinner
+    private lateinit var speechSpinner: Spinner
+
+    private lateinit var azureSection: LinearLayout
+    private lateinit var openaiSection: LinearLayout
+    private lateinit var openrouterSection: LinearLayout
+    private lateinit var anthropicSection: LinearLayout
+    private lateinit var geminiSection: LinearLayout
+    private lateinit var azureSpeechSection: LinearLayout
+    private lateinit var whisperSection: LinearLayout
 
     private lateinit var inputEndpoint: EditText
     private lateinit var inputApiKey: EditText
     private lateinit var inputDeployment: EditText
     private lateinit var inputApiVersion: EditText
+    private lateinit var inputOpenaiKey: EditText
+    private lateinit var inputOpenaiModel: EditText
+    private lateinit var inputOpenrouterKey: EditText
+    private lateinit var inputOpenrouterModel: EditText
+    private lateinit var inputAnthropicKey: EditText
+    private lateinit var inputAnthropicModel: EditText
+    private lateinit var inputGeminiKey: EditText
+    private lateinit var inputGeminiModel: EditText
     private lateinit var inputSpeechRegion: EditText
     private lateinit var inputSpeechKey: EditText
+    private lateinit var inputWhisperKey: EditText
+
     private lateinit var testProgress: ProgressBar
     private lateinit var testResult: TextView
     private lateinit var btnTest: Button
@@ -67,6 +92,7 @@ class SettingsActivity : Activity() {
             secureSettings = SecureSettings(applicationContext)
             setContentView(buildUi())
             populateFields()
+            refreshSections()
         } catch (t: Throwable) {
             CrashReporter.record(applicationContext, t)
             val cause = t.cause?.let { " | cause=${it.javaClass.simpleName}: ${it.message}" }.orEmpty()
@@ -87,12 +113,8 @@ class SettingsActivity : Activity() {
     }
 
     private fun ensureClients() {
-        if (openAiClient == null) {
-            openAiClient = AzureOpenAiClient()
-        }
-        if (speechClient == null) {
-            speechClient = AzureSpeechClient()
-        }
+        if (llmGateway == null) llmGateway = LlmGateway()
+        if (speechGateway == null) speechGateway = SpeechGateway()
     }
 
     private fun errorView(message: String): View {
@@ -114,39 +136,117 @@ class SettingsActivity : Activity() {
 
         root.addView(sectionTitle("PesuKeys Settings", 24f, bold = true))
         root.addView(
-            bodyText("Keys stay on this device only. Do not share your APK if keys are saved.")
+            bodyText("Keys stay on this device only. Pick any major LLM and speech provider.")
         )
 
-        root.addView(sectionTitle("Azure OpenAI", 16f, accent = true))
-        inputEndpoint = field("Endpoint (https://….openai.azure.com/)", InputType.TYPE_TEXT_VARIATION_URI)
-        inputApiKey = field("API key", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        inputDeployment = field("Deployment name", InputType.TYPE_CLASS_TEXT)
-        inputApiVersion = field("API version", InputType.TYPE_CLASS_TEXT)
-        root.addView(inputEndpoint)
-        root.addView(inputApiKey)
-        root.addView(inputDeployment)
-        root.addView(inputApiVersion)
+        root.addView(sectionTitle("Providers", 16f, accent = true))
+        root.addView(bodyText("LLM provider"))
+        llmSpinner = spinner(LlmProvider.entries.map { it.label })
+        root.addView(llmSpinner)
+        root.addView(bodyText("Speech provider"))
+        speechSpinner = spinner(SpeechProvider.entries.map { it.label })
+        root.addView(speechSpinner)
 
-        root.addView(sectionTitle("Azure Speech", 16f, accent = true))
-        inputSpeechRegion = field("Region (e.g. eastus)", InputType.TYPE_CLASS_TEXT)
-        inputSpeechKey = field(
-            "Speech subscription key",
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        )
-        root.addView(inputSpeechRegion)
-        root.addView(inputSpeechKey)
+        val selectionListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                refreshSections()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        llmSpinner.onItemSelectedListener = selectionListener
+        speechSpinner.onItemSelectedListener = selectionListener
+
+        azureSection = credentialBlock("Azure OpenAI") {
+            inputEndpoint = field("Endpoint (https://….openai.azure.com/)", InputType.TYPE_TEXT_VARIATION_URI)
+            inputApiKey = field("API key", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            inputDeployment = field("Deployment name", InputType.TYPE_CLASS_TEXT)
+            inputApiVersion = field("API version", InputType.TYPE_CLASS_TEXT)
+            addView(inputEndpoint)
+            addView(inputApiKey)
+            addView(inputDeployment)
+            addView(inputApiVersion)
+        }
+        openaiSection = credentialBlock("OpenAI") {
+            inputOpenaiKey = field("OpenAI API key", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            inputOpenaiModel = field("Model (e.g. gpt-4o-mini)", InputType.TYPE_CLASS_TEXT)
+            addView(inputOpenaiKey)
+            addView(inputOpenaiModel)
+            addView(bodyText("Also used for Whisper if no separate Whisper key is set."))
+        }
+        openrouterSection = credentialBlock("OpenRouter") {
+            inputOpenrouterKey = field(
+                "OpenRouter API key",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            )
+            inputOpenrouterModel = field(
+                "Model (e.g. openai/gpt-4o-mini)",
+                InputType.TYPE_CLASS_TEXT
+            )
+            addView(inputOpenrouterKey)
+            addView(inputOpenrouterModel)
+        }
+        anthropicSection = credentialBlock("Anthropic") {
+            inputAnthropicKey = field(
+                "Anthropic API key",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            )
+            inputAnthropicModel = field(
+                "Model (e.g. claude-3-5-haiku-latest)",
+                InputType.TYPE_CLASS_TEXT
+            )
+            addView(inputAnthropicKey)
+            addView(inputAnthropicModel)
+        }
+        geminiSection = credentialBlock("Google Gemini") {
+            inputGeminiKey = field(
+                "Gemini API key",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            )
+            inputGeminiModel = field("Model (e.g. gemini-2.0-flash)", InputType.TYPE_CLASS_TEXT)
+            addView(inputGeminiKey)
+            addView(inputGeminiModel)
+        }
+        azureSpeechSection = credentialBlock("Azure Speech") {
+            inputSpeechRegion = field("Region (e.g. eastus)", InputType.TYPE_CLASS_TEXT)
+            inputSpeechKey = field(
+                "Speech subscription key",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            )
+            addView(inputSpeechRegion)
+            addView(inputSpeechKey)
+        }
+        whisperSection = credentialBlock("OpenAI Whisper") {
+            inputWhisperKey = field(
+                "Whisper key (optional — defaults to OpenAI key)",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            )
+            addView(inputWhisperKey)
+            addView(bodyText("Leave blank to reuse the OpenAI API key above."))
+        }
+
+        root.addView(azureSection)
+        root.addView(openaiSection)
+        root.addView(openrouterSection)
+        root.addView(anthropicSection)
+        root.addView(geminiSection)
+        root.addView(azureSpeechSection)
+        root.addView(whisperSection)
 
         btnTest = Button(this).apply {
             text = "Test AI config"
-            setOnClickListener { safeAction { testAzureConfig() } }
+            setOnClickListener { safeAction { testConfig() } }
         }
         btnSave = Button(this).apply {
             text = "Save"
             setOnClickListener { safeAction { save(finishAfter = true) } }
         }
-        testProgress = ProgressBar(this).apply {
-            visibility = View.GONE
-        }
+        testProgress = ProgressBar(this).apply { visibility = View.GONE }
         testResult = TextView(this).apply {
             setTextColor(Color.parseColor("#475569"))
             textSize = 13f
@@ -170,50 +270,125 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun populateFields() {
-        val settings = secureSettings ?: return
-        val openAi = settings.getOpenAiConfig()
-        val speech = settings.getSpeechConfig()
-        inputEndpoint.setText(openAi.endpoint)
-        inputApiKey.setText(openAi.apiKey)
-        inputDeployment.setText(openAi.deployment)
-        inputApiVersion.setText(openAi.apiVersion)
-        inputSpeechRegion.setText(speech.region)
-        inputSpeechKey.setText(speech.subscriptionKey)
+    private fun credentialBlock(
+        title: String,
+        fill: LinearLayout.() -> Unit
+    ): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(sectionTitle(title, 16f, accent = true))
+        fill()
     }
 
-    private fun currentOpenAiConfig(): AzureOpenAiConfig = AzureOpenAiConfig(
-        endpoint = SecureSettings.normalizeEndpoint(inputEndpoint.text?.toString().orEmpty()),
-        apiKey = inputApiKey.text?.toString().orEmpty().trim(),
-        deployment = inputDeployment.text?.toString().orEmpty().trim(),
-        apiVersion = inputApiVersion.text?.toString().orEmpty().trim()
-            .ifBlank { SecureSettings.DEFAULT_API_VERSION }
-    )
+    private fun spinner(labels: List<String>): Spinner = Spinner(this).apply {
+        adapter = ArrayAdapter(
+            this@SettingsActivity,
+            android.R.layout.simple_spinner_dropdown_item,
+            labels
+        )
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = dp(4)
+        lp.bottomMargin = dp(8)
+        layoutParams = lp
+        setBackgroundColor(Color.WHITE)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+    }
 
-    private fun currentSpeechConfig(): AzureSpeechConfig = AzureSpeechConfig(
-        region = inputSpeechRegion.text?.toString().orEmpty().trim(),
-        subscriptionKey = inputSpeechKey.text?.toString().orEmpty().trim()
+    private fun refreshSections() {
+        val llm = selectedLlm()
+        val speech = selectedSpeech()
+        azureSection.visibility =
+            if (llm == LlmProvider.AZURE_OPENAI) View.VISIBLE else View.GONE
+        openaiSection.visibility =
+            if (llm == LlmProvider.OPENAI || speech == SpeechProvider.OPENAI_WHISPER) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        openrouterSection.visibility =
+            if (llm == LlmProvider.OPENROUTER) View.VISIBLE else View.GONE
+        anthropicSection.visibility =
+            if (llm == LlmProvider.ANTHROPIC) View.VISIBLE else View.GONE
+        geminiSection.visibility =
+            if (llm == LlmProvider.GOOGLE_GEMINI) View.VISIBLE else View.GONE
+        azureSpeechSection.visibility =
+            if (speech == SpeechProvider.AZURE_SPEECH) View.VISIBLE else View.GONE
+        whisperSection.visibility =
+            if (speech == SpeechProvider.OPENAI_WHISPER) View.VISIBLE else View.GONE
+    }
+
+    private fun selectedLlm(): LlmProvider =
+        LlmProvider.entries.getOrElse(llmSpinner.selectedItemPosition) { LlmProvider.AZURE_OPENAI }
+
+    private fun selectedSpeech(): SpeechProvider =
+        SpeechProvider.entries.getOrElse(speechSpinner.selectedItemPosition) {
+            SpeechProvider.AZURE_SPEECH
+        }
+
+    private fun populateFields() {
+        val settings = secureSettings ?: return
+        val cfg = settings.getProviderSettings()
+        llmSpinner.setSelection(LlmProvider.entries.indexOf(cfg.llmProvider).coerceAtLeast(0))
+        speechSpinner.setSelection(
+            SpeechProvider.entries.indexOf(cfg.speechProvider).coerceAtLeast(0)
+        )
+        inputEndpoint.setText(cfg.azureEndpoint)
+        inputApiKey.setText(cfg.azureApiKey)
+        inputDeployment.setText(cfg.azureDeployment)
+        inputApiVersion.setText(cfg.azureApiVersion)
+        inputOpenaiKey.setText(cfg.openaiApiKey)
+        inputOpenaiModel.setText(cfg.openaiModel)
+        inputOpenrouterKey.setText(cfg.openrouterApiKey)
+        inputOpenrouterModel.setText(cfg.openrouterModel)
+        inputAnthropicKey.setText(cfg.anthropicApiKey)
+        inputAnthropicModel.setText(cfg.anthropicModel)
+        inputGeminiKey.setText(cfg.geminiApiKey)
+        inputGeminiModel.setText(cfg.geminiModel)
+        inputSpeechRegion.setText(cfg.azureSpeechRegion)
+        inputSpeechKey.setText(cfg.azureSpeechKey)
+        inputWhisperKey.setText(cfg.whisperApiKey)
+    }
+
+    private fun currentSettings(): ProviderSettings = ProviderSettings(
+        llmProvider = selectedLlm(),
+        speechProvider = selectedSpeech(),
+        azureEndpoint = SecureSettings.normalizeEndpoint(inputEndpoint.text?.toString().orEmpty()),
+        azureApiKey = inputApiKey.text?.toString().orEmpty().trim(),
+        azureDeployment = inputDeployment.text?.toString().orEmpty().trim(),
+        azureApiVersion = inputApiVersion.text?.toString().orEmpty().trim()
+            .ifBlank { SecureSettings.DEFAULT_API_VERSION },
+        openaiApiKey = inputOpenaiKey.text?.toString().orEmpty().trim(),
+        openaiModel = inputOpenaiModel.text?.toString().orEmpty().trim()
+            .ifBlank { ProviderSettings.DEFAULT_OPENAI_MODEL },
+        openrouterApiKey = inputOpenrouterKey.text?.toString().orEmpty().trim(),
+        openrouterModel = inputOpenrouterModel.text?.toString().orEmpty().trim()
+            .ifBlank { ProviderSettings.DEFAULT_OPENROUTER_MODEL },
+        anthropicApiKey = inputAnthropicKey.text?.toString().orEmpty().trim(),
+        anthropicModel = inputAnthropicModel.text?.toString().orEmpty().trim()
+            .ifBlank { ProviderSettings.DEFAULT_ANTHROPIC_MODEL },
+        geminiApiKey = inputGeminiKey.text?.toString().orEmpty().trim(),
+        geminiModel = inputGeminiModel.text?.toString().orEmpty().trim()
+            .ifBlank { ProviderSettings.DEFAULT_GEMINI_MODEL },
+        azureSpeechRegion = inputSpeechRegion.text?.toString().orEmpty().trim(),
+        azureSpeechKey = inputSpeechKey.text?.toString().orEmpty().trim(),
+        whisperApiKey = inputWhisperKey.text?.toString().orEmpty().trim()
     )
 
     private fun save(finishAfter: Boolean) {
         val settings = secureSettings ?: error("Settings store unavailable")
-        settings.save(currentOpenAiConfig(), currentSpeechConfig())
+        settings.save(currentSettings())
         Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
         if (finishAfter) finish()
     }
 
-    private fun testAzureConfig() {
-        val settings = secureSettings ?: error("Settings store unavailable")
-        val openAi = currentOpenAiConfig()
-        val speech = currentSpeechConfig()
-
+    private fun testConfig() {
+        val settingsStore = secureSettings ?: error("Settings store unavailable")
+        val cfg = currentSettings()
         val lines = mutableListOf<String>()
-        if (!openAi.isConfigured) {
-            lines += "OpenAI: fill endpoint, API key, and deployment first"
-        }
-        if (!speech.isConfigured) {
-            lines += "Speech: fill region and subscription key first"
-        }
+        if (!cfg.llmConfigured()) lines += "LLM: ${cfg.missingLlmHint()}"
+        if (!cfg.speechConfigured()) lines += "Speech: ${cfg.missingSpeechHint()}"
         if (lines.isNotEmpty()) {
             showTestResult(lines.joinToString("\n"), isError = true)
             return
@@ -231,38 +406,41 @@ class SettingsActivity : Activity() {
             return
         }
 
-        val clientOpenAi = openAiClient ?: error("OpenAI client unavailable")
-        val clientSpeech = speechClient ?: error("Speech client unavailable")
+        val llm = llmGateway ?: error("LLM gateway unavailable")
+        val speech = speechGateway ?: error("Speech gateway unavailable")
 
         btnTest.isEnabled = false
         btnSave.isEnabled = false
         testProgress.visibility = View.VISIBLE
-        showTestResult("Testing Azure OpenAI and Speech…", isError = false)
+        showTestResult(
+            "Testing ${cfg.llmProvider.label} and ${cfg.speechProvider.label}…",
+            isError = false
+        )
 
         scope.launch {
             val results = mutableListOf<String>()
             var anyError = false
 
             try {
-                withContext(Dispatchers.IO) { clientOpenAi.testConnection(openAi) }
-                results += "OpenAI: OK"
+                withContext(Dispatchers.IO) { llm.testConnection(cfg) }
+                results += "${cfg.llmProvider.label}: OK"
             } catch (e: Exception) {
                 anyError = true
-                results += "OpenAI: ${friendlyError(e)}"
+                results += "${cfg.llmProvider.label}: ${friendlyError(e)}"
             }
 
             try {
-                withContext(Dispatchers.IO) { clientSpeech.testConnection(speech) }
-                results += "Speech: OK"
+                withContext(Dispatchers.IO) { speech.testConnection(cfg) }
+                results += "${cfg.speechProvider.label}: OK"
             } catch (e: Exception) {
                 anyError = true
-                results += "Speech: ${friendlyError(e)}"
+                results += "${cfg.speechProvider.label}: ${friendlyError(e)}"
             }
 
             if (!anyError) {
-                results += "Both Azure OpenAI and Speech are working."
+                results += "Both providers are working."
                 try {
-                    settings.save(openAi, speech)
+                    settingsStore.save(cfg)
                 } catch (t: Throwable) {
                     anyError = true
                     results += "Save failed: ${t.message ?: "unknown error"}"
@@ -278,7 +456,7 @@ class SettingsActivity : Activity() {
 
     private fun friendlyError(error: Exception): String {
         val message = when (error) {
-            is AzureApiException -> error.message
+            is ProviderException -> error.message
             else -> error.message
         }.orEmpty()
         return message.ifBlank { "Network error — try again" }.take(180)

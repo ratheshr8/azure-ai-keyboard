@@ -63,7 +63,7 @@ class SetupActivity : AppCompatActivity() {
             if (existing != null) parent.removeView(existing)
             val banner = TextView(this).apply {
                 tag = "crash_banner"
-                text = "Previous crash (tap Azure settings again after update):\n${crash.take(800)}"
+                text = "Previous crash (tap AI settings again after update):\n${crash.take(800)}"
                 setTextColor(Color.parseColor("#B91C1C"))
                 setBackgroundColor(Color.parseColor("#FEE2E2"))
                 setPadding(24, 24, 24, 24)
@@ -132,7 +132,7 @@ class SetupActivity : AppCompatActivity() {
             CrashReporter.record(applicationContext, t)
             Toast.makeText(
                 this,
-                "Could not open Azure settings: ${t.javaClass.simpleName}: ${t.message}",
+                "Could not open AI settings: ${t.javaClass.simpleName}: ${t.message}",
                 Toast.LENGTH_LONG
             ).show()
         }

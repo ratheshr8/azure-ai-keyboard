@@ -12,7 +12,7 @@
     <string name="setup_step2_title">2. Select it as input</string>
     <string name="setup_step2_body">In any text field, switch to PesuKeys from the input method picker.</string>
     <string name="setup_step3_title">3. Add your AI keys</string>
-    <string name="setup_step3_body">Enter Azure OpenAI and Azure Speech credentials so AI actions work.</string>
+    <string name="setup_step3_body">Choose an LLM (Azure, OpenAI, Anthropic, Gemini, or OpenRouter) and speech provider (Azure Speech or Whisper), then add credentials.</string>
     <string name="setup_attention_note">When enabling the keyboard, Android may show an “Attention” warning about typed text. That is normal — tap OK to continue.</string>
     <string name="btn_enable_keyboard">Enable keyboard</string>
     <string name="btn_open_settings">AI settings</string>
@@ -37,15 +37,16 @@
     <string name="status_voice_discarded">Editor changed — voice result discarded</string>
     <string name="status_voice_busy">Finish the current AI action first</string>
     <string name="error_no_text">Nothing to fix — type or select text first</string>
-    <string name="error_missing_openai">Add Azure OpenAI settings first</string>
-    <string name="error_missing_speech">Add Azure Speech settings first</string>
+    <string name="error_missing_openai">Add LLM provider settings first</string>
+    <string name="error_missing_speech">Add speech provider settings first</string>
     <string name="error_mic_permission">Microphone permission required</string>
     <string name="error_network">Network error — try again</string>
     <string name="error_speech_failed">Could not recognize speech — try again</string>
-    <string name="error_openai_failed">Azure OpenAI request failed</string>
+    <string name="error_openai_failed">LLM request failed</string>
     <string name="error_empty_speech">No speech heard — tap Tanglish or Tamil → EN and try again</string>
     <string name="error_password_field">Voice dictation is blocked in password fields</string>
 
+    <string name="settings_providers_section">Providers</string>
     <string name="settings_openai_section">Azure OpenAI</string>
     <string name="settings_speech_section">Azure Speech</string>
     <string name="hint_endpoint">Endpoint (https://….openai.azure.com/)</string>
@@ -58,12 +59,12 @@
     <string name="btn_test_azure">Test AI config</string>
     <string name="settings_saved">Settings saved</string>
     <string name="settings_security_note">Keys stay on this device only. Do not share your APK if keys are saved.</string>
-    <string name="test_running">Testing Azure OpenAI and Speech…</string>
-    <string name="test_openai_ok">OpenAI: OK</string>
+    <string name="test_running">Testing selected providers…</string>
+    <string name="test_openai_ok">LLM: OK</string>
     <string name="test_speech_ok">Speech: OK</string>
-    <string name="test_all_ok">Both Azure OpenAI and Speech are working.</string>
-    <string name="test_openai_missing">OpenAI: fill endpoint, API key, and deployment first</string>
-    <string name="test_speech_missing">Speech: fill region and subscription key first</string>
+    <string name="test_all_ok">Both providers are working.</string>
+    <string name="test_openai_missing">LLM: fill credentials for the selected provider first</string>
+    <string name="test_speech_missing">Speech: fill credentials for the selected provider first</string>
 
     <string name="key_shift">⇧</string>
     <string name="key_delete">⌫</string>
