@@ -1,15 +1,17 @@
 # Azure AI Keyboard
 
-English Android keyboard with Azure-powered **grammar correction**, **sentence formation**, and **Tamil voice → English** translation.
+English Android keyboard with Azure-powered **grammar correction**, **sentence formation**, **Tamil → English** voice, and **Tanglish** voice dictation.
 
-**Latest release:** [v1.3.1](https://github.com/ratheshr8/azure-ai-keyboard/releases/tag/v1.3.1) — download `app-debug.apk` from Assets.
+**Latest release:** [v1.4.0](https://github.com/ratheshr8/azure-ai-keyboard/releases/tag/v1.4.0) — download `app-debug.apk` from Assets.
 
 ## Features
 
 - Native system keyboard (IME) with English QWERTY + symbols
 - **Fix grammar** — corrects selected text (or the whole field)
 - **Form sentence** — turns rough notes into one clear English sentence
-- **Tamil → EN** — tap to start listening, tap again to stop; Azure Speech recognizes Tamil (`ta-IN`), Azure OpenAI translates to English and inserts it at the cursor
+- **Tamil → EN** — speak Tamil; Azure Speech (`ta-IN`) + OpenAI insert an English translation
+- **Tanglish** — speak Tamil, English, or a mix; Tamil script is written as everyday Roman Tamil while English words stay English (grammar stays a separate action)
+- Voice sessions bind to the editor cursor; Cancel discards in-flight work; password fields are blocked
 - Azure credentials stored on-device (local SharedPreferences)
 
 ## Requirements
@@ -44,12 +46,13 @@ English Android keyboard with Azure-powered **grammar correction**, **sentence f
 
 ### Voice tip
 
-Tap **Tamil → EN** once to start listening, speak Tamil, then tap again to stop and insert the English translation (recording also auto-stops after 15 seconds).
+- **Tamil → EN** or **Tanglish**: tap once to listen, tap again to stop (or wait for the 15s limit). Use **Cancel** to abort without inserting.
+- Tanglish keeps your wording and slang; use **Fix grammar** afterward if you want cleanup.
 
 ## Build from CLI
 
 ```bash
-./gradlew :app:assembleDebug
+./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
 Install the debug APK from `app/build/outputs/apk/debug/`.

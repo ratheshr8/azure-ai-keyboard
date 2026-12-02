@@ -3,7 +3,6 @@ package com.azureaikeyboard.azure
 import com.azureaikeyboard.data.AzureSpeechConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -38,29 +37,40 @@ class AzureSpeechClient(
     }
 
     /**
-     * Recognizes Tamil speech from a 16-bit mono PCM WAV byte array.
+     * Recognizes speech with Azure short-audio REST using [language] (BCP-47).
+     *
+     * ta-IN is used for both Tamil→EN and Tanglish. Azure utterance-level LID does not
+     * reliably switch languages mid-sentence; Tanglish relies on ta-IN (which often keeps
+     * clear English words in Latin script) plus OpenAI Roman-Tamil conversion for Tamil script.
      */
-    suspend fun recognizeTamil(
+    suspend fun recognize(
         config: AzureSpeechConfig,
-        wavBytes: ByteArray
+        wavBytes: ByteArray,
+        language: String = "ta-IN"
     ): String = withContext(Dispatchers.IO) {
         require(config.isConfigured) { "Azure Speech is not configured" }
         require(wavBytes.isNotEmpty()) { "Audio is empty" }
 
         val url =
             "https://${config.region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1" +
-                "?language=ta-IN&format=simple"
+                "?language=$language&format=simple"
 
+        val body = wavBytes.toRequestBody(SpeechContentTypes.wavPcm16kMediaType())
         val request = Request.Builder()
             .url(url)
             .addHeader("Ocp-Apim-Subscription-Key", config.subscriptionKey)
             .addHeader("Accept", "application/json")
-            .addHeader(
-                "Content-Type",
-                "audio/wav; codecs=audio/pcm; samplerate=16000"
-            )
-            .post(wavBytes.toRequestBody(WAV_MEDIA))
+            // Content-Type comes from the RequestBody so OkHttp preserves codec + sample-rate.
+            .post(body)
             .build()
+
+        // Sanity: ensure the wire MediaType still carries Azure's required parameters.
+        check(
+            body.contentType()?.toString()?.contains("audio/wav", ignoreCase = true) == true &&
+                body.contentType()?.toString()?.contains("samplerate=16000") == true
+        ) {
+            "WAV Content-Type missing Azure PCM parameters: ${body.contentType()}"
+        }
 
         httpClient.newCall(request).execute().use { response ->
             val responseBody = response.body?.string().orEmpty()
@@ -73,23 +83,25 @@ class AzureSpeechClient(
         }
     }
 
-    private fun parseRecognition(responseBody: String): String {
-        val json = JSONObject(responseBody)
-        val status = json.optString("RecognitionStatus")
-        if (status != "Success") {
-            throw AzureApiException("Speech recognition status: $status")
-        }
-        val displayText = json.optString("DisplayText").trim()
-        if (displayText.isBlank()) {
-            throw AzureApiException("No speech detected")
-        }
-        return displayText
-    }
+    /** @deprecated Prefer [recognize]; kept for call-site clarity. */
+    suspend fun recognizeTamil(
+        config: AzureSpeechConfig,
+        wavBytes: ByteArray
+    ): String = recognize(config, wavBytes, language = "ta-IN")
 
     companion object {
-        // Keep this simple — OkHttp MediaType rejects unquoted '/' in parameter values
-        // (e.g. codecs=audio/pcm), which caused NoClassDefFoundError on Settings open.
-        private val WAV_MEDIA = "audio/wav".toMediaType()
+        fun parseRecognition(responseBody: String): String {
+            val json = JSONObject(responseBody)
+            val status = json.optString("RecognitionStatus")
+            if (status != "Success") {
+                throw AzureApiException("Speech recognition status: $status")
+            }
+            val displayText = json.optString("DisplayText").trim()
+            if (displayText.isBlank()) {
+                throw AzureApiException("No speech detected")
+            }
+            return displayText
+        }
 
         private fun defaultClient(): OkHttpClient =
             OkHttpClient.Builder()
